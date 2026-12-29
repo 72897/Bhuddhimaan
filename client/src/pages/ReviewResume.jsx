@@ -1,11 +1,10 @@
 import React, { useState } from "react";
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast";
 import { FileText, Award, AlertCircle, CheckCircle, RefreshCw, Printer, Download, Sparkles } from "lucide-react";
 import Markdown from "react-markdown";
 import { useAuth } from "@clerk/clerk-react";
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 export default function ResumeReview() {
   const [file, setFile] = useState(null);
@@ -55,15 +54,15 @@ export default function ResumeReview() {
 
       if (data.success) {
         setAnalysis(data.content);
-        setAtsScore(data.content.atsScore || 70);
+        setAtsScore(data.content.atsScore);
         setResumeText(data.resumeText || "");
         toast.success("Resume analyzed successfully!");
       } else {
-        toast.error(data.message || "Failed to analyze resume");
+        toast.error(data.error || "Failed to analyze resume");
       }
     } catch (error) {
       console.error(error);
-      toast.error(error.response?.data?.error || "Error analyzing resume");
+      toast.error(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -97,7 +96,7 @@ export default function ResumeReview() {
       }
     } catch (error) {
       console.error(error);
-      toast.error("Error tailoring resume");
+      toast.error(getErrorMessage(error));
     } finally {
       setTailoring(false);
     }
@@ -105,10 +104,8 @@ export default function ResumeReview() {
 
   const handlePrint = () => {
     const printContent = document.getElementById("tailored-resume-print");
-    const originalContent = document.body.innerHTML;
-    
-    // Simple print helper
     const win = window.open("", "_blank");
+    if (!win) return toast.error("Please allow pop-ups to print your resume.");
     win.document.write(`
       <html>
         <head>
@@ -183,7 +180,7 @@ export default function ResumeReview() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-450 text-white font-bold rounded-lg flex justify-center items-center gap-2 cursor-pointer shadow-sm hover:opacity-95 transition disabled:opacity-75 text-xs"
+            className="w-full py-3 bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold rounded-lg flex justify-center items-center gap-2 cursor-pointer shadow-sm hover:opacity-95 transition disabled:opacity-75 text-xs"
           >
             {loading ? (
               <>
@@ -230,7 +227,7 @@ export default function ResumeReview() {
               </div>
             ) : (
               <div className="flex flex-col items-center justify-center h-48 border border-dashed border-slate-800 rounded-xl text-slate-500 text-xs text-center p-6 mt-6">
-                <FileText className="w-10 h-10 mb-2 text-slate-650" />
+                <FileText className="w-10 h-10 mb-2 text-slate-600" />
                 Upload your resume PDF and click Analyze to view match percentage, missing keywords, and recommendations.
               </div>
             )}
@@ -268,14 +265,14 @@ export default function ResumeReview() {
               <CheckCircle className="text-emerald-400 w-4 h-4" /> Key Strengths
             </h3>
             <ul className="list-disc pl-5 text-xs text-slate-300 flex flex-col gap-1.5">
-              {analysis.strengths?.map((s, idx) => <li key={idx} className="text-slate-350">{s}</li>)}
+              {analysis.strengths?.map((s, idx) => <li key={idx} className="text-slate-300">{s}</li>)}
             </ul>
 
             <h3 className="font-bold text-white flex items-center gap-2 mt-4">
               <AlertCircle className="text-rose-400 w-4 h-4" /> Vulnerability Areas
             </h3>
             <ul className="list-disc pl-5 text-xs text-slate-300 flex flex-col gap-1.5">
-              {analysis.weaknesses?.map((w, idx) => <li key={idx} className="text-slate-350">{w}</li>)}
+              {analysis.weaknesses?.map((w, idx) => <li key={idx} className="text-slate-300">{w}</li>)}
             </ul>
           </div>
 
@@ -292,7 +289,7 @@ export default function ResumeReview() {
 
             <h3 className="font-bold text-white mt-4">💡 Recommendations</h3>
             <ul className="list-disc pl-5 text-xs text-slate-300 flex flex-col gap-1.5">
-              {analysis.recommendations?.map((r, idx) => <li key={idx} className="text-slate-350">{r}</li>)}
+              {analysis.recommendations?.map((r, idx) => <li key={idx} className="text-slate-300">{r}</li>)}
             </ul>
           </div>
         </div>
@@ -315,7 +312,7 @@ export default function ResumeReview() {
           {/* Styled Paper sheet */}
           <div 
             id="tailored-resume-print"
-            className="w-full bg-white text-gray-900 p-12 shadow-2xl rounded-2xl min-h-[1056px] border border-gray-250 prose max-w-none text-xs leading-relaxed font-serif"
+            className="w-full bg-white text-gray-900 p-12 shadow-2xl rounded-2xl min-h-[1056px] border border-gray-200 prose max-w-none text-xs leading-relaxed font-serif"
           >
             <Markdown>{tailoredResume}</Markdown>
           </div>

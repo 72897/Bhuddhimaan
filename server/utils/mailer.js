@@ -1,8 +1,6 @@
 import nodemailer from "nodemailer";
 import dns from "dns";
-import dotenv from "dotenv";
 
-dotenv.config();
 dns.setDefaultResultOrder("ipv4first");
 
 const transporter = nodemailer.createTransport({
@@ -17,6 +15,11 @@ const transporter = nodemailer.createTransport({
 });
 
 export const sendEmail = async ({ to, subject, html }) => {
+  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
+    console.warn("Email not sent: EMAIL_USER and EMAIL_PASS are not configured");
+    return false;
+  }
+
   try {
     const info = await transporter.sendMail({
       from: `"Buddhimaan 🚀" <${process.env.EMAIL_USER}>`,

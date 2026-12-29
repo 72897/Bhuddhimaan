@@ -1,30 +1,19 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { HiSparkles } from "react-icons/hi";
 import { FaGem } from "react-icons/fa";
 import CreationItem from "../components/CreationItem";
 import axios from "axios";
-import { useAuth } from "@clerk/clerk-react";
+import { getErrorMessage } from "../lib/api";
+import { Protect, useAuth } from "@clerk/clerk-react";
 import toast from "react-hot-toast";
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
-
-// Placeholder for TotalCreations component
-const TotalCreations = () => <span>Total Creations</span>;
-
-// Placeholder for ActivePlan component
-const ActivePlan = () => <span>Active Plan</span>;
-
-// ✅ Simple Protect wrapper (if not using Clerk SignedIn/SignedOut)
-const Protect = ({ condition, fallback, children }) => {
-  return condition() ? children : fallback;
-};
 
 const Dashboard = () => {
   const [creations, setCreations] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const { getToken } = useAuth();
 
-  const getDashboardData = async () => {
+  const getDashboardData = useCallback(async () => {
     try {
       const token = await getToken();
       const { data } = await axios.get("/api/user/get-user-creations", {
@@ -35,18 +24,19 @@ const Dashboard = () => {
 
       if (data.success) {
         setCreations(data.creations);
+        setTotal(data.total);
       } else {
-        toast.error(data.message || "Failed to fetch dashboard data");
+        toast.error(data.error || "Failed to fetch dashboard data");
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
+      toast.error(getErrorMessage(error));
     }
     setLoading(false);
-  };
+  }, [getToken]);
 
   useEffect(() => {
     getDashboardData();
-  }, []);
+  }, [getDashboardData]);
 
   return (
     <div className="h-full w-full overflow-y-auto p-6 bg-gray-100 dark:bg-gray-900 scroll-hidden">
@@ -56,10 +46,10 @@ const Dashboard = () => {
         <div className="flex justify-between items-center w-72 p-4 px-6   bg-white rounded-xl border border-gray-200">
           <div>
             <p className="text-sm text-gray-500 text-bold ">
-              <TotalCreations />
+              Total Creations
             </p>
             <h2 className="text-lg font-semibold text-gray-800 ">
-              {(creations || []).length}
+              {total}
             </h2>
           </div>
           <div className="bg-blue-500 p-2 rounded-full">
@@ -71,10 +61,10 @@ const Dashboard = () => {
         <div className="flex justify-between items-center w-72 p-4 px-6 bg-white rounded-xl border border-gray-200">
           <div>
             <p className="text-sm text-gray-500">
-              <ActivePlan />
+              Active Plan
             </p>
             <h2 className="text-xl font-semibold text-gray-800">
-              <Protect condition={() => true} fallback="Free Plan">
+              <Protect plan="premium" fallback="Free">
                 Premium
               </Protect>
             </h2>

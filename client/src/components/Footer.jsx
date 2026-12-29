@@ -1,10 +1,10 @@
 import React from 'react'
-import { assets } from '../assets/assets'
 import { Button } from './ui/button'
 import gradientBackground from '../assets/pattern.png';
 import Card from './share';
 import logo from '../assets/logo1.png'
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast";
 
 
@@ -38,7 +38,7 @@ const handleSubscribe = async () => {
       toast.error("Subscription failed");
     }
   } catch (error) {
-    toast.error("Error subscribing");
+    toast.error(getErrorMessage(error));
   } finally {
     setLoading(false);
   }
@@ -63,7 +63,6 @@ const handleSubscribe = async () => {
         <div className="md:max-w-sm">
           <img 
             className="h-22"
-            w-32 
             src={logo} 
             alt="Logo" 
           />

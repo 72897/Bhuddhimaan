@@ -1,12 +1,11 @@
 import React, { useState } from 'react'
 import { Sparkles, Edit, Calendar, Copy, Check, Share2, ArrowRight } from 'lucide-react'
 import axios from 'axios'
+import { getErrorMessage, toDateString } from '../lib/api'
 import { useAuth } from '@clerk/clerk-react'
 import { toast } from 'react-hot-toast'
 import Markdown from 'react-markdown'
 import { Link } from 'react-router-dom'
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
 
 const WriteArticle = () => {
   const articleLength = [
@@ -26,7 +25,7 @@ const WriteArticle = () => {
   const [activeTab, setActiveTab] = useState('linkedin')
   
   // Scheduling State
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = toDateString()
   const [scheduleDate, setScheduleDate] = useState(todayStr)
   const [scheduleTime, setScheduleTime] = useState('09:00')
   const [copied, setCopied] = useState(false)
@@ -60,11 +59,11 @@ const WriteArticle = () => {
         setContent(data.content)
         toast.success('Article generated! Now you can create a social media campaign.')
       } else {
-        toast.error(data.message || 'Something went wrong')
+        toast.error(data.error || 'Something went wrong')
       }
     } catch (error) {
       console.error(error)
-      toast.error('Failed to generate article.')
+      toast.error(getErrorMessage(error))
     } finally {
       setLoading(false)
     }
@@ -94,7 +93,7 @@ const WriteArticle = () => {
       }
     } catch (error) {
       console.error(error)
-      toast.error('Error generating campaign.')
+      toast.error(getErrorMessage(error))
     } finally {
       setCampaignLoading(false)
     }
@@ -155,7 +154,7 @@ const WriteArticle = () => {
         {campaign && (
           <Link
             to="/ai/content-calendar"
-            className="flex items-center gap-2 bg-white hover:bg-gray-50 text-indigo-650 font-bold py-2 px-4 rounded-lg border border-gray-200 shadow-sm transition-all text-xs cursor-pointer"
+            className="flex items-center gap-2 bg-white hover:bg-gray-50 text-indigo-600 font-bold py-2 px-4 rounded-lg border border-gray-200 shadow-sm transition-all text-xs cursor-pointer"
           >
             <Calendar className="w-4 h-4 text-indigo-500" />
             <span>Open Content Calendar</span>
@@ -208,7 +207,7 @@ const WriteArticle = () => {
             <button
               disabled={loading}
               type="submit"
-              className="w-full flex justify-center items-center gap-2 bg-gradient-to-r from-blue-600 to-blue-450 text-white font-bold py-3 mt-4 text-sm rounded-lg cursor-pointer hover:opacity-95 transition disabled:opacity-50 shadow-sm"
+              className="w-full flex justify-center items-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-3 mt-4 text-sm rounded-lg cursor-pointer hover:opacity-95 transition disabled:opacity-50 shadow-sm"
             >
               {loading ? (
                 <span className="w-4 h-4 my-0.5 rounded-full border-2 border-t-transparent border-white animate-spin"></span>
@@ -243,7 +242,7 @@ const WriteArticle = () => {
                 </div>
               ) : !content ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
-                  <Edit className="w-10 h-10 text-slate-650" />
+                  <Edit className="w-10 h-10 text-slate-600" />
                   <p className="text-xs max-w-xs">Enter your topic settings on the left to generate the article.</p>
                 </div>
               ) : (
@@ -264,7 +263,7 @@ const WriteArticle = () => {
             <div className="flex-1 flex flex-col justify-between overflow-hidden">
               {!content ? (
                 <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
-                  <Share2 className="w-10 h-10 text-slate-650" />
+                  <Share2 className="w-10 h-10 text-slate-600" />
                   <p className="text-xs max-w-xs">Generate the article first to unlock campaign creation.</p>
                 </div>
               ) : campaignLoading ? (

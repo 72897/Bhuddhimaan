@@ -1,786 +1,410 @@
 // server/controllers/aiController.js
-import FormData from "form-data";
+import fs from "fs/promises";
 import axios from "axios";
-import OpenAI from "openai";
-import getSql from "../configs/db.js";
-import { clerkClient } from "@clerk/express";
-import fs from "fs";
-import pdf from 'pdf-parse/lib/pdf-parse.js'
+import FormData from "form-data";
+import pdf from "pdf-parse/lib/pdf-parse.js";
 import xlsx from "xlsx";
-import fetch from "node-fetch";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import getSql from "../configs/db.js";
+import { storeImage } from "../configs/cloudinary.js";
+import { recordUsage } from "../middleware/auth.js";
+import { generateText, generateJson, editImageWithGemini, hasGemini } from "../utils/ai.js";
 
-import dotenv from "dotenv";
-dotenv.config();
+// =========================================
+// HELPERS
+// =========================================
 
-// Only use Clerk when keys are configured
-const hasClerkKeys = Boolean(process.env.CLERK_PUBLISHABLE_KEY && process.env.CLERK_SECRET_KEY)
-
-/** Build a data URL from the uploaded image (no network needed) */
-function dataUrlFromUpload(buffer, mime) {
-  return `data:${mime};base64,${buffer.toString("base64")}`;
+class BadRequest extends Error {
+  status = 400;
 }
 
-/** Same, but with a tiny top-left overlay label (still 1 data URL) */
-function svgWithImageAndBadge(buffer, mime, label = "") {
-  const imgBase64 = buffer.toString("base64");
-  const safe = (s) => String(s).replace(/[<&>"]/g, (c) => (
-    { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]
-  ));
-  const svg = `
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid meet">
-  <defs/>
-  <image href="data:${mime};base64,${imgBase64}" x="0" y="0" width="100%" height="100%" preserveAspectRatio="xMidYMid meet"/>
-  <rect x="16" y="16" width="360" height="44" rx="8" ry="8" fill="black" opacity="0.45"/>
-  <text x="36" y="46" fill="white" font-family="Arial, Helvetica, sans-serif" font-size="22">
-    ${safe(label)}
-  </text>
-</svg>`;
-  return `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
-}
+// Runs a handler, reports its errors as JSON and always removes the uploaded file
+const handler = (name, fn) => async (req, res) => {
+  try {
+    await fn(req, res);
+  } catch (error) {
+    const status = error.status === 400 ? 400 : 500;
+    if (status === 500) console.error(`${name} error:`, error.message);
+    res.status(status).json({ success: false, error: error.message });
+  } finally {
+    if (req.file) await fs.unlink(req.file.path).catch(() => {});
+  }
+};
 
+const requireString = (value, message) => {
+  if (typeof value !== "string" || !value.trim()) throw new BadRequest(message);
+  return value.trim();
+};
 
-if (!process.env.OPENROUTER_API_KEY) {
-  console.warn("⚠ OPENROUTER_API_KEY not set");
-}
+// The result is already generated, so a storage failure must not lose it for the user
+const saveCreation = async (req, { prompt, content, type, publish = false }) => {
+  const sql = getSql();
+  if (!sql) return;
+  try {
+    await sql`
+      INSERT INTO creations (user_id, prompt, content, type, publish)
+      VALUES (${req.userId}, ${prompt}, ${content}, ${type}, ${publish})
+    `;
+  } catch (error) {
+    console.error("Failed to save creation:", error.message);
+  }
+};
 
-const openrouter = new OpenAI({
-  apiKey: process.env.OPENROUTER_API_KEY || "missing-key-fallback",
-  baseURL: "https://openrouter.ai/api/v1",
-  defaultHeaders: {
-    "HTTP-Referer": "http://localhost:3000",
-    "X-Title": "Bhuddhimaan AI App",
-  },
+const getBrandContext = async (req) => {
+  const sql = getSql();
+  if (!sql) return "";
+  try {
+    const [brand] = await sql`SELECT * FROM brand_profiles WHERE user_id = ${req.userId}`;
+    if (!brand) return "";
+    return `
+BRAND GUIDELINES:
+- Brand Name: "${brand.brand_name}"
+- Brand Description: "${brand.brand_description}"
+- Tone of Voice: "${brand.tone_of_voice}"
+- Target Audience: "${brand.target_audience}"
+- Primary Color: "${brand.primary_color}"
+- Secondary Color: "${brand.secondary_color}"
+`;
+  } catch (error) {
+    console.error("Failed to load brand profile:", error.message);
+    return "";
+  }
+};
+
+const stripFence = (text) => {
+  const match = text.match(/^```\w*\s*\n([\s\S]*?)\n?```\s*$/);
+  return (match ? match[1] : text).trim();
+};
+
+const extractHtml = (raw) => {
+  const start = raw.search(/<!doctype html|<html/i);
+  const end = raw.toLowerCase().lastIndexOf("</html>");
+  if (start === -1 || end < start) {
+    throw new Error("The AI returned an incomplete page. Please try again.");
+  }
+  return raw.slice(start, end + "</html>".length);
+};
+
+// Image APIs answer with a binary body even for errors
+const describeAxiosError = (error) => {
+  const body = error.response?.data;
+  if (!body) return error.message;
+  const text = Buffer.isBuffer(body) ? body.toString("utf8") : JSON.stringify(body);
+  try {
+    const parsed = JSON.parse(text);
+    const detail = parsed.error?.message || parsed.errors?.[0]?.title || parsed.error;
+    if (typeof detail === "string") return detail;
+  } catch {
+    // fall through to the generic message
+  }
+  return error.message;
+};
+
+const postForm = async (url, form, headers, responseType) => {
+  try {
+    const { data } = await axios.post(url, form, {
+      headers: { ...form.getHeaders(), ...headers },
+      responseType,
+      timeout: 120_000,
+      maxBodyLength: Infinity,
+    });
+    return data;
+  } catch (error) {
+    throw new Error(describeAxiosError(error));
+  }
+};
+
+const requireImage = (req) => {
+  if (!req.file) throw new BadRequest("No image uploaded");
+  return fs.readFile(req.file.path);
+};
+
+// =========================================
+// TEXT TOOLS
+// =========================================
+
+export const generateArticle = handler("Generate article", async (req, res) => {
+  const prompt = requireString(req.body?.prompt, "Prompt required");
+  // The client sends a word count; a word is roughly 1.5 tokens, plus headroom
+  const words = Math.min(Math.max(Number(req.body.length) || 1200, 100), 2000);
+  const brand = await getBrandContext(req);
+
+  const content = await generateText(
+    `${prompt}\n${brand && `Write in this brand's voice where it fits the topic.${brand}`}`,
+    { maxTokens: words * 3 }
+  );
+
+  await saveCreation(req, { prompt, content, type: "article" });
+  await recordUsage(req);
+  res.json({ success: true, content });
 });
 
-const generateAI = async (prompt, maxTokens = 1000) => {
-  try {
-    const completion = await openrouter.chat.completions.create({
-      model: "meta-llama/llama-3-8b-instruct",
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0.7,
-      max_tokens: maxTokens,
-    });
+export const generateBlogTitle = handler("Generate blog title", async (req, res) => {
+  const prompt = requireString(req.body?.prompt, "Prompt required");
+  const content = await generateText(
+    `${prompt}\nSuggest 5 titles as a numbered markdown list, with no introduction or commentary.`,
+    { maxTokens: 500 }
+  );
 
-    return completion.choices?.[0]?.message?.content || "";
-  } catch (error) {
-    console.error("OpenRouter Error:", error.message);
+  await saveCreation(req, { prompt, content, type: "blog_title" });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-    // simple retry on rate limit
-    if (error.status === 429) {
-      await new Promise((res) => setTimeout(res, 4000));
-      return generateAI(prompt, maxTokens);
-    }
+export const generateCampaign = handler("Generate campaign", async (req, res) => {
+  const articleContent = requireString(req.body?.articleContent, "Article content is required");
+  const articleTitle = req.body.articleTitle || "Untitled";
+  const brand = await getBrandContext(req);
 
-    throw error;
-  }
-};
+  const campaign = await generateJson(`
+You are an expert social media marketer and content strategist.
+Given the following article, generate a highly engaging multi-channel social media campaign.
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+Article Title: ${articleTitle}
+Article Content:
+${articleContent}
+${brand}
+Channels:
+1. LinkedIn Post: a thought-provoking hook, a structured summary of the key takeaways (bullet points/emojis), and 3-5 relevant hashtags.
+2. Twitter (X) Thread: 3 to 5 tweets. The first is a hook, the next ones expand on the key findings, the last wraps up with a call to action.
+3. Instagram Caption: an engaging caption with a summary, relevant emojis, and hashtags.
 
-const generateGemini = async (prompt) => {
-  try {
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
-    const result = await model.generateContent(prompt);
-    const response = await result.response;
-    return response.text() || "";
-  } catch (error) {
-    console.error("Gemini Error:", error.message);
-    throw error;
-  }
-};
+Return ONLY a valid JSON object in this format:
+{
+  "linkedin": "LinkedIn copy here",
+  "twitter": ["Tweet 1 copy", "Tweet 2 copy", "Tweet 3 copy"],
+  "instagram": "Instagram copy here"
+}
+`, { maxTokens: 3000 });
 
-// =========================================
-// GENERATE ARTICLE
-// =========================================
+  const twitter = Array.isArray(campaign.twitter) ? campaign.twitter : [campaign.twitter];
+  const result = {
+    linkedin: String(campaign.linkedin || ""),
+    twitter: twitter.filter(Boolean).map(String),
+    instagram: String(campaign.instagram || ""),
+  };
 
-
-
-
-export const generateArticle = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { prompt, length } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
-
-    if (!prompt)
-      return res.status(400).json({
-        success: false,
-        error: "Prompt required",
-      });
-
-    if (plan !== "premium" && freeUsage >= 10)
-      return res.json({
-        success: false,
-        error: "Free limit reached. Upgrade to premium.",
-      });
-
-    const content = await generateAI(
-      prompt,
-      Math.min(Number(length) || 1200, 2000)
-    );
-
-    const sql = getSql();
-       if (sql && userId) {
-         await sql`
-           INSERT INTO creations (user_id, prompt, content, type)
-           VALUES (${userId}, ${prompt}, ${content}, 'article')
-         `;
-       }
-   
-       if (hasClerkKeys && plan !== "premium" && userId) {
-         await clerkClient.users.updateUser(userId, {
-           privateMetadata: { free_usage: freeUsage + 1 },
-         });
-       }
-   
-       res.json({ success: true, content });
-     } catch (error) {
-       console.error("Generate Article Error:", error);
-       res.status(500).json({ success: false, error: error.message });
-     }
-   };
-   
-// =========================================
-// GENERATE BLOG TITLE
-// =========================================
-
-export const generateBlogTitle = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { prompt } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
-
-    if (!prompt)
-      return res.status(400).json({
-        success: false,
-        error: "Prompt required",
-      });
-
-    if (plan !== "premium" && freeUsage >= 10)
-      return res.json({
-        success: false,
-        error: "Free limit reached.",
-      });
-
-    const content = await generateAI(prompt, 150);
-
-    const sql = getSql();
-       if (sql && userId) {
-         await sql`INSERT INTO creations (user_id, prompt, content, type) VALUES (${userId}, ${prompt}, ${content}, 'blog_title')`;
-       }
-   
-       if (hasClerkKeys && plan !== "premium" && userId) {
-         await updateUsage(userId, plan, freeUsage);
-       }
-   
-       res.json({ success: true, content });
-     } catch (error) {
-       res.status(500).json({ success: false, error: error.message });
-     }
-   };
+  await saveCreation(req, { prompt: articleTitle, content: JSON.stringify(result), type: "campaign" });
+  await recordUsage(req);
+  res.json({ success: true, campaign: result });
+});
 
 // =========================================
-// GENERATE WEBSITE
+// WEBSITE GENERATOR
 // =========================================
 
-export const generateWebsite = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { prompt } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
+export const generateWebsite = handler("Generate website", async (req, res) => {
+  const prompt = requireString(req.body?.prompt, "Prompt required");
+  if (prompt.length > 1000) throw new BadRequest("Prompt too long (1000 characters max)");
+  const brand = await getBrandContext(req);
 
-    if (!prompt) {
-      return res.status(400).json({
-        success: false,
-        error: "Prompt required",
-      });
-    }
-
-    if (prompt.length > 1000) {
-      return res.status(400).json({
-        success: false,
-        error: "Prompt too long",
-      });
-    }
-
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.status(403).json({
-        success: false,
-        error: "Free limit reached.",
-      });
-    }
-
-    const sql = getSql();
-    let brandContext = "";
-    if (sql && userId) {
-      try {
-        const brandProfile = await sql`SELECT * FROM brand_profiles WHERE user_id = ${userId}`;
-        if (brandProfile.length > 0) {
-          const bp = brandProfile[0];
-          brandContext = `
-STRICT BRANDING GUIDELINES:
-- Brand Name: "${bp.brand_name}"
-- Tone of Voice: "${bp.tone_of_voice}"
-- Target Audience: "${bp.target_audience}"
-- Primary Theme Color: "${bp.primary_color}"
-- Secondary Theme Color: "${bp.secondary_color}"
-- Brand Description: "${bp.brand_description}"
-Please style the website using these colors (use Tailwind matching colors where appropriate, e.g. bg-[${bp.primary_color}], text-[${bp.primary_color}], border-[${bp.primary_color}], primary/secondary highlights) and align design elements to fit this brand.
-`;
-        }
-      } catch (dbError) {
-        console.log("Failed to fetch brand profile for website generation, continuing:", dbError.message);
-      }
-    }
-
-    const enhancedPrompt = `
+  const raw = await generateText(`
 Generate a complete responsive website.
 
 STRICT RULES:
-- Output ONLY raw HTML
-- No markdown or backticks
-- Use "class" NOT "className"
-- No React, JSX, or fragments
-- Include full HTML structure (<html>, <head>, <body>)
-- Include Tailwind CDN:
-<script src="https://cdn.tailwindcss.com"></script>
-- No comments or explanations
-- Must be valid HTML
-${brandContext}
-
+- Output ONLY raw HTML, with no markdown, backticks, comments or explanations
+- Use "class", not "className". No React or JSX
+- Include the full HTML structure, from <!DOCTYPE html> to </html>
+- Include the Tailwind CDN: <script src="https://cdn.tailwindcss.com"></script>
+${brand && `- Style the site with the brand colors (e.g. bg-[#hex], text-[#hex]) and fit the brand\n${brand}`}
 Description:
 ${prompt}
-`;
+`, { maxTokens: 8000 });
 
-    function cleanOutput(raw) {
-      if (!raw) return "";
+  const content = extractHtml(raw);
+  await saveCreation(req, { prompt, content, type: "generated_website" });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-      // Extract from markdown if exists
-      const match = raw.match(/```(?:html)?([\s\S]*?)```/i);
-      if (match) raw = match[1];
+export const modifyWebsite = handler("Modify website", async (req, res) => {
+  const code = requireString(req.body?.code, "Website code required");
+  const instruction = requireString(req.body.instruction, "Instruction required");
+  const { element } = req.body;
 
-      // Fix common issues
-      raw = raw.replace(/className=/g, "class=");
-      raw = raw.replace(/<>|<\/>/g, "");
-      raw = raw.replace(/export\s+default\s+/g, "");
-
-      return raw.trim();
-    }
-
-    const rawContent = await generateAI(enhancedPrompt, 3000);
-    const content = cleanOutput(rawContent);
-
-    if (!content.includes("<html") || !content.includes("</html>")) {
-      return res.status(500).json({
-        success: false,
-        error: "Invalid HTML generated. Try again.",
-      });
-    }
-
-    if (sql && userId) {
-      await sql`
-        INSERT INTO creations (user_id, prompt, content, type)
-        VALUES (${userId}, ${prompt}, ${content}, 'generated_website')
-      `;
-    }
-
-    if (hasClerkKeys && plan !== "premium" && userId) {
-      await updateUsage(userId, plan, freeUsage);
-    }
-
-    res.json({ success: true, content });
-
-  } catch (error) {
-    res.status(500).json({
-      success: false,
-      error: error.message,
-    });
-  }
-};
-
-// Modify website code based on element selector and user instruction
-export const modifyWebsite = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { code, element, instruction } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
-
-    if (!code || !instruction) {
-      return res.status(400).json({ success: false, error: "Code and Instruction required" });
-    }
-
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.status(403).json({ success: false, error: "Free limit reached" });
-    }
-
-    const sql = getSql();
-    let brandContext = "";
-    if (sql && userId) {
-      try {
-        const brandProfile = await sql`SELECT * FROM brand_profiles WHERE user_id = ${userId}`;
-        if (brandProfile.length > 0) {
-          const bp = brandProfile[0];
-          brandContext = `Style guidelines: Primary color: ${bp.primary_color}, Secondary color: ${bp.secondary_color}. Brand Name: ${bp.brand_name}.`;
-        }
-      } catch (e) {
-        console.log("DB profile skip:", e.message);
-      }
-    }
-
-    const enhancedPrompt = `
+  const raw = await generateText(`
 You are an expert web developer editing a website's code.
 
 Current Website HTML Code:
-\`\`\`html
 ${code}
-\`\`\`
 
-Target Element Details (if selected):
+Target Element:
 ${element ? JSON.stringify(element) : "No specific element selected. Modify globally."}
 
 User Instruction:
 "${instruction}"
 
 STRICT RULES:
-- Output ONLY the fully updated, complete website HTML code.
-- No explanations or comments.
-- No markdown wrappers or backticks.
-- Preserve the exact layout, structure, stylesheets, and CDN imports except for the requested modifications.
-- Ensure the output is valid, complete HTML starting with <!DOCTYPE html> and ending with </html>.
-${brandContext}
-`;
+- Output ONLY the fully updated, complete HTML, from <!DOCTYPE html> to </html>
+- No explanations, comments, markdown or backticks
+- Preserve the layout, structure, styles and CDN imports except for the requested change
+${await getBrandContext(req)}
+`, { maxTokens: 10000 });
 
-    const rawContent = await generateAI(enhancedPrompt, 3000);
-    
-    // clean markdown blocks if the AI outputs backticks
-    let content = rawContent.trim();
-    const match = content.match(/```(?:html)?([\s\S]*?)```/i);
-    if (match) content = match[1].trim();
+  const content = extractHtml(raw);
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-    res.json({ success: true, content });
-  } catch (error) {
-    console.error("Modify Website Error:", error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-};
+// =========================================
+// IMAGE TOOLS
+// =========================================
 
-//  Generate Image
-export const generateImage = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { prompt, publish } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
+export const generateImage = handler("Generate image", async (req, res) => {
+  const prompt = requireString(req.body?.prompt, "Prompt required");
+  if (prompt.length > 1000) throw new BadRequest("Prompt too long (1000 characters max)");
+  if (!process.env.CLIPDROP_API_KEY) throw new Error("CLIPDROP_API_KEY is not configured");
 
-    if (!process.env.GEMINI_API_KEY && !process.env.GOOGLE_API_KEY) {
-      return res.status(500).json({ success: false, error: "Missing GEMINI_API_KEY/GOOGLE_API_KEY" });
-    }
+  const form = new FormData();
+  form.append("prompt", prompt);
+  const image = await postForm(
+    "https://clipdrop-api.co/text-to-image/v1",
+    form,
+    { "x-api-key": process.env.CLIPDROP_API_KEY },
+    "arraybuffer"
+  );
 
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.json({ error: "Limit reached. Upgrade to premium plan for more usage." });
-    }
+  const content = await storeImage(image);
+  await saveCreation(req, { prompt, content, type: "image", publish: req.body.publish === true });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-    const formData = new FormData();
-    formData.append("prompt", prompt || "shot of vaporwave fashion dog in miami");
+export const removeImageBackground = handler("Remove background", async (req, res) => {
+  const image = await requireImage(req);
+  const file = { filename: req.file.originalname, contentType: req.file.mimetype };
+  const form = new FormData();
+  form.append("image_file", image, file);
 
-    const { data } = await axios.post("https://clipdrop-api.co/text-to-image/v1", formData, {
-      headers: {
-        ...formData.getHeaders(),
-        "x-api-key": process.env.CLIPDROP_API_KEY,
-      },
-      responseType: "arraybuffer",
-    });
-
-    const base64Image = `data:image/png;base64,${Buffer.from(data, "binary").toString("base64")}`;
-
-    // Return the base64 image directly instead of uploading to Cloudinary
-    console.log("Image generated successfully, size:", data.length);
-
-    // Only try database operations if DATABASE_URL is configured
-    const sql = getSql();
-    if (sql) {
-      try {
-        await sql`
-          INSERT INTO creations (user_id, prompt, content, type, publish)
-          VALUES (${userId}, ${prompt}, ${base64Image}, 'image', ${publish ?? false})
-        `;
-        console.log("Database record created successfully");
-      } catch (dbError) {
-        console.log("Database operation failed, continuing without it:", dbError.message);
-      }
-    }
-
-    if (hasClerkKeys && plan !== "premium" && userId) {
-      try {
-        await clerkClient.users.updateUser(userId, {
-          privateMetadata: { free_usage: freeUsage + 1 },
-        });
-        console.log("Clerk usage updated successfully");
-      } catch (clerkError) {
-        console.log("Clerk operation failed, continuing without it:", clerkError.message);
-      }
-    }
-
-    res.json({ success: true, content: base64Image });
-  } catch (error) {
-    console.error("Generate image error:", error);
-    res.status(500).json({
-      success: false,
-      error: error.message || "Failed to generate image"
-    });
-  }
-};
-
-
-export const removeImageBackground = async (req, res) => {
-  const { userId } = req.auth || {};
-  const image = req.file;
-  const plan = req.plan;
-  const freeUsage = req.free_usage ?? 0;
-
-  console.log("🔍 RemoveImageBackground Debug:");
-  console.log("  - Has API Key:", !!process.env.REMOVEBG_API_KEY);
-  console.log("  - Has image:", !!image);
-
-  // ❌ No image
-  if (!image) {
-    return res.status(200).json({
-      success: false,
-      message: "No image uploaded",
-    });
-  }
-
-  // ❌ Free limit
-  if (plan !== "premium" && freeUsage >= 10) {
-    const buf = fs.readFileSync(image.path);
-    return res.status(200).json({
-      success: true,
-      kind: "mock",
-      message: "Free limit reached",
-      content: `data:${image.mimetype};base64,${buf.toString("base64")}`,
-    });
-  }
-
-  // ❌ No API key → mock
-  if (!process.env.REMOVEBG_API_KEY) {
-    const buf = fs.readFileSync(image.path);
-    const mock = `data:${image.mimetype};base64,${buf.toString("base64")}`;
-
-    return res.status(200).json({
-      success: true,
-      kind: "mock",
-      message: "API key missing",
-      content: mock,
-    });
-  }
-
-  try {
-    const formData = new FormData();
-    formData.append("size", "auto");
-    formData.append("image_file", fs.createReadStream(image.path));
-
-    const response = await fetch("https://api.remove.bg/v1.0/removebg", {
-      method: "POST",
-      headers: {
-        "X-Api-Key": process.env.REMOVEBG_API_KEY,
-      },
-      body: formData,
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`${response.status}: ${text}`);
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const base64 = Buffer.from(arrayBuffer).toString("base64");
-
-    const resultImage = `data:image/png;base64,${base64}`;
-
-    // Save + usage update
-    await saveToDatabase(userId, "Remove Background from image", resultImage);
-    await updateUsage(userId, plan, freeUsage);
-
-    return res.status(200).json({
-      success: true,
-      kind: "real",
-      content: resultImage,
-    });
-
-  } catch (error) {
-    console.error("❌ remove.bg error:", error.message);
-
-    // fallback mock
-    const buf = fs.readFileSync(image.path);
-    const mock = `data:${image.mimetype};base64,${buf.toString("base64")}`;
-
-    return res.status(200).json({
-      success: true,
-      kind: "mock",
-      message: "remove.bg failed, returning original image",
-      content: mock,
-      error: error.message,
-    });
-  }
-};
-
-
-
-
-// removeImageObject
-export const removeImageObject = async (req, res) => {
-  const { userId } = req.auth || {};
-  const { object } = req.body || {};
-  const image = req.file;
-  const plan = req.plan;
-  const freeUsage = req.free_usage ?? 0;
-
-  console.log("🔍 AI Object Removal Debug:");
-  console.log("  - Has API Key:", !!process.env.OPENAI_API_KEY);
-  console.log("  - Object:", object);
-  console.log("  - Has image:", !!image);
-  console.log("  - Mimetype:", image?.mimetype);
-
-  if (!image) {
-    return res.status(200).json({ success: false, message: "No image uploaded" });
-  }
-
-  if (!object || !object.trim()) {
-    return res.status(200).json({ success: false, message: "Please specify what to remove" });
-  }
-
-  try {
-    const form = new FormData();
-
-    form.append("model", "gpt-image-1");
-
-    // ✅ FIX: pass filename + mimetype
-    form.append("image[]", fs.createReadStream(image.path), {
-      filename: image.originalname || "image.png",
-      contentType: image.mimetype, // 🔥 THIS FIXES YOUR ERROR
-    });
-
-    form.append(
-      "prompt",
-      `Remove the ${object} from the image and reconstruct the background naturally with no artifacts.`
+  let result;
+  if (process.env.REMOVEBG_API_KEY) {
+    form.append("size", "auto");
+    result = await postForm(
+      "https://api.remove.bg/v1.0/removebg",
+      form,
+      { "X-Api-Key": process.env.REMOVEBG_API_KEY },
+      "arraybuffer"
     );
-
-    form.append("size", "1024x1024");
-
-    const response = await fetch("https://api.openai.com/v1/images/edits", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
-        ...form.getHeaders(),
-      },
-      body: form,
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      throw new Error(`${response.status}: ${text}`);
-    }
-
-    const data = await response.json();
-    const imageUrl = data.data?.[0]?.url;
-
-    if (!imageUrl) throw new Error("No image returned");
-
-    await saveToDatabase(userId, `Removed ${object}`, imageUrl);
-    await updateUsage(userId, plan, freeUsage);
-
-    return res.status(200).json({
-      success: true,
-      kind: "real",
-      content: imageUrl,
-    });
-
-  } catch (error) {
-    console.error("❌ AI removal error:", error.message);
-
-    const buf = fs.readFileSync(image.path);
-
-    return res.status(200).json({
-      success: true,
-      kind: "mock",
-      content: `data:${image.mimetype};base64,${buf.toString("base64")}`,
-      error: error.message,
-    });
-  }
-};
-
-// Helper function to save to database
-async function saveToDatabase(userId, prompt, content) {
-  const sql = getSql();
-  if (sql) {
-    try {
-      await sql`
-        INSERT INTO creations (user_id, prompt, content, type)
-        VALUES (${userId}, ${prompt}, ${content}, 'image')
-      `;
-      console.log("Database record created successfully");
-    } catch (dbError) {
-      console.log("Database operation failed, continuing without it:", dbError.message);
-    }
+  } else if (process.env.CLIPDROP_API_KEY) {
+    result = await postForm(
+      "https://clipdrop-api.co/remove-background/v1",
+      form,
+      { "x-api-key": process.env.CLIPDROP_API_KEY },
+      "arraybuffer"
+    );
   } else {
-    console.log("No DATABASE_URL configured, skipping database operation");
+    throw new Error("Background removal is not configured. Set REMOVEBG_API_KEY or CLIPDROP_API_KEY.");
   }
-}
 
-// Helper function to update usage
-async function updateUsage(userId, plan, freeUsage) {
-  if (hasClerkKeys && plan !== "premium" && userId) {
-    try {
-      await clerkClient.users.updateUser(userId, {
-        privateMetadata: { free_usage: freeUsage + 1 },
-      });
-      console.log("Clerk usage updated successfully");
-    } catch (clerkError) {
-      console.log("Clerk operation failed, continuing without it:", clerkError.message);
-    }
+  const content = await storeImage(result);
+  await saveCreation(req, { prompt: "Remove background from image", content, type: "image" });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
+
+export const removeImageObject = handler("Remove object", async (req, res) => {
+  const image = await requireImage(req);
+  const object = requireString(req.body?.object, "Please specify what to remove");
+  const instruction = `Remove the ${object} from the image and reconstruct the background naturally. Keep everything else unchanged.`;
+
+  let result;
+  if (process.env.OPENAI_API_KEY) {
+    const form = new FormData();
+    form.append("model", process.env.OPENAI_IMAGE_MODEL || "gpt-image-2.6-flare");
+    form.append("image[]", image, { filename: req.file.originalname, contentType: req.file.mimetype });
+    form.append("prompt", instruction);
+    const data = await postForm(
+      "https://api.openai.com/v1/images/edits",
+      form,
+      { Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      "json"
+    );
+    // GPT image models return base64, never a URL
+    const base64 = data.data?.[0]?.b64_json;
+    if (!base64) throw new Error("No image returned");
+    result = { buffer: Buffer.from(base64, "base64"), mime: "image/png" };
+  } else if (hasGemini()) {
+    result = await editImageWithGemini(image, req.file.mimetype, instruction);
   } else {
-    console.log("Clerk not configured or premium user, skipping usage update");
+    throw new Error("Object removal is not configured. Set OPENAI_API_KEY or GEMINI_API_KEY.");
   }
-}
 
- // Assuming you have these helpers
+  const content = await storeImage(result.buffer, result.mime);
+  await saveCreation(req, { prompt: `Removed ${object} from image`, content, type: "image" });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-export const resumeReview = async (req, res) => {
+// =========================================
+// RESUME TOOLS
+// =========================================
+
+const toList = (value) => (Array.isArray(value) ? value.map(String) : []);
+
+export const resumeReview = handler("Resume review", async (req, res) => {
+  if (!req.file) throw new BadRequest("No resume uploaded");
+  const jd = String(req.body?.jd || "").trim();
+
+  let text;
   try {
-    const resume = req.file;
-    const { jd = "" } = req.body;
+    // The parser misreads Node Buffers and rejects valid files, so give it a plain copy
+    const data = new Uint8Array(await fs.readFile(req.file.path));
+    text = (await pdf(data)).text.trim();
+  } catch {
+    throw new BadRequest("Could not read this PDF. Please check that the file is valid.");
+  }
+  if (!text) {
+    throw new BadRequest("No text found in this PDF. Scanned resumes are not supported.");
+  }
 
-    // Check for file existence
-    if (!resume) {
-      return res.status(400).json({
-        success: false,
-        error: "No resume uploaded",
-      });
-    }
-
-    // Validate MIME type (only PDF allowed)
-    if (resume.mimetype !== "application/pdf") {
-      return res.status(400).json({
-        success: false,
-        error: "Only PDF supported",
-      });
-    }
-
-    // Log file details for debugging
-    console.log("🔍 ResumeReview Debug:", {
-      filename: resume.filename,
-      size: resume.size,
-      mimetype: resume.mimetype,
-      hasJd: !!jd
-    });
-
-    // Read and parse PDF file
-    const dataBuffer = fs.readFileSync(resume.path);
-    const pdfData = await pdf(dataBuffer);
-    fs.unlinkSync(resume.path);  // Clean up temporary file
-
-    const text = pdfData.text;
-
-    // Check for empty content in PDF
-    if (!text.trim()) {
-      return res.status(400).json({
-        success: false,
-        error: "Empty PDF",
-      });
-    }
-
-    const enhancedPrompt = `
+  const review = await generateJson(`
 You are an expert ATS (Applicant Tracking System) reviewer and hiring manager.
 Analyze the following resume text.
-${jd.trim() ? `Target Job Description:\n"""\n${jd}\n"""` : "Provide a general resume review."}
+${jd ? `Target Job Description:\n"""\n${jd}\n"""` : "Provide a general resume review."}
 
 Resume Content:
 """
 ${text}
 """
 
-Return ONLY a valid JSON object matching this structure:
+Return ONLY a valid JSON object matching this structure, with atsScore from 0 to 100:
 {
-  "atsScore": 85, 
+  "atsScore": 85,
   "matchAnalysis": "A short summary of how well the resume matches the job description...",
   "strengths": ["Strength 1", "Strength 2", "Strength 3"],
   "weaknesses": ["Weakness 1", "Weakness 2"],
   "missingKeywords": ["Keyword 1", "Keyword 2"],
   "recommendations": ["Recommendation 1", "Recommendation 2"]
 }
+`, { maxTokens: 2500 });
 
-Do NOT include any markdown, backticks, or text before/after the JSON.
-`;
-
-    const rawContent = await generateAI(enhancedPrompt, 1500);
-    
-    // Clean possible markdown wrappers
-    const cleaned = rawContent
-      .replace(/```json/g, "")
-      .replace(/```/g, "")
-      .trim();
-
-    let analysis;
-    try {
-      analysis = JSON.parse(cleaned);
-    } catch (err) {
-      console.warn("AI didn't return valid JSON, parsing fallback:", err.message);
-      analysis = {
-        atsScore: jd.trim() ? 50 : 70,
-        matchAnalysis: "Failed to parse detailed AI JSON response. Below is the raw assessment.",
-        strengths: ["Structure is readable"],
-        weaknesses: ["AI review formatting error"],
-        missingKeywords: ["N/A"],
-        recommendations: [cleaned]
-      };
-    }
-
-    // Save review content to database
-    const sql = getSql();
-    if (sql) {
-      try {
-        await sql`
-          INSERT INTO creations (user_id, prompt, content, type)
-          VALUES (${req.auth?.userId}, 'Review the uploaded resume', ${JSON.stringify(analysis)}, 'resume-review')
-        `;
-        console.log("  - Database record created successfully");
-      } catch (dbError) {
-        console.log("  - Database operation failed, continuing without it:", dbError.message);
-      }
-    }
-
-    res.json({ success: true, content: analysis, resumeText: text });
-  } catch (error) {
-    console.error("❌ ResumeReview Error:", error.message);
-    res.status(500).json({
-      success: false,
-      error: error.message || "Internal server error during resume review",
-    });
+  const score = Number(review.atsScore);
+  if (review.atsScore == null || !Number.isFinite(score)) {
+    throw new Error("The AI did not return a score. Please try again.");
   }
-};
+  const content = {
+    atsScore: Math.round(Math.min(Math.max(score, 0), 100)),
+    matchAnalysis: String(review.matchAnalysis || ""),
+    strengths: toList(review.strengths),
+    weaknesses: toList(review.weaknesses),
+    missingKeywords: toList(review.missingKeywords),
+    recommendations: toList(review.recommendations),
+  };
 
-export const tailorResume = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { text, jd } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
+  await saveCreation(req, {
+    prompt: "Review the uploaded resume",
+    content: JSON.stringify(content),
+    type: "resume-review",
+  });
+  await recordUsage(req);
+  res.json({ success: true, content, resumeText: text });
+});
 
-    if (!text || !jd) {
-      return res.status(400).json({ success: false, error: "Resume text and Job Description required" });
-    }
+export const tailorResume = handler("Tailor resume", async (req, res) => {
+  const text = requireString(req.body?.text, "Resume text required");
+  const jd = requireString(req.body.jd, "Job description required");
 
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.status(403).json({ success: false, error: "Free limit reached" });
-    }
-
-    const enhancedPrompt = `
-You are a professional resume writer. Rewrite the following resume content to align with the provided Job Description.
+  const content = stripFence(await generateText(`
+You are a professional resume writer. Rewrite the following resume to align with the provided Job Description.
 
 Target Job Description:
 """
@@ -793,277 +417,90 @@ ${text}
 """
 
 STRICT RULES:
-- Rewrite the Summary and Professional Experience achievements to naturally incorporate missing keywords and highlight matching skills from the job description.
-- Use strong action verbs and quantify achievements where possible (e.g. percentages, dollar values, time saved).
+- Rewrite the Summary and Professional Experience to highlight the skills that match the job description, using its keywords where the resume supports them.
+- Use strong action verbs. Keep the figures given in the resume, and never invent numbers, skills, employers or experience.
 - Preserve the name, contact info, education, and dates exactly as they are.
-- Output the rewritten resume in clean, professional Markdown.
-- Do NOT include any commentary, intros, or markdown blocks (no backticks). Start directly with the resume text.
-`;
+- Output clean, professional Markdown with no commentary or backticks. Start directly with the resume text.
+`, { maxTokens: 4000 }));
 
-    const content = await generateAI(enhancedPrompt, 2000);
-    
-    // Save to creations
-    const sql = getSql();
-    if (sql && userId) {
-      await sql`
-        INSERT INTO creations (user_id, prompt, content, type)
-        VALUES (${userId}, 'Tailor resume for JD', ${content}, 'tailored-resume')
-      `;
-    }
+  await saveCreation(req, { prompt: "Tailor resume for JD", content, type: "tailored-resume" });
+  await recordUsage(req);
+  res.json({ success: true, content });
+});
 
-    if (hasClerkKeys && plan !== "premium" && userId) {
-      await updateUsage(userId, plan, freeUsage);
-    }
+// =========================================
+// EXCEL CHARTS
+// =========================================
 
-    res.json({ success: true, content });
-  } catch (error) {
-    console.error("Tailor Resume Error:", error);
-    res.status(500).json({ success: false, error: error.message });
-  }
+// The parser can land a few seconds before midnight, so nudge before taking the date
+const formatDate = (value) => {
+  const date = new Date(value.getTime() + 60_000);
+  const pad = (number) => String(number).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-
-export const generateExcelChart = async (req, res) => {
+const readSpreadsheet = (buffer) => {
+  let rows;
   try {
-    const { userId } = req.auth || {};
-    const { question, columns: bodyColumns, sample: bodySample, data: bodyData } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
-
-    let columns = [];
-    let sample = [];
-    let data = [];
-
-    if (req.file) {
-      // Parse Excel upload
-      const workbook = xlsx.readFile(req.file.path);
-      const sheetName = workbook.SheetNames[0];
-      const sheet = workbook.Sheets[sheetName];
-      data = xlsx.utils.sheet_to_json(sheet);
-      
-      // Clean up temp file
-      try {
-        fs.unlinkSync(req.file.path);
-      } catch (err) {
-        console.log("Failed to clean up uploaded excel file:", err.message);
+    const workbook = xlsx.read(buffer, { cellDates: true });
+    rows = xlsx.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]], { defval: null });
+    for (const row of rows) {
+      for (const key in row) {
+        if (row[key] instanceof Date) row[key] = formatDate(row[key]);
       }
-
-      if (!data.length) {
-        return res.status(400).json({ success: false, error: "Excel file is empty" });
-      }
-
-      columns = Object.keys(data[0]);
-      sample = data.slice(0, 10);
-    } else if (bodyColumns && bodySample) {
-      // Conversational request
-      columns = bodyColumns;
-      sample = bodySample;
-      data = bodyData || [];
-    } else {
-      return res.status(400).json({ success: false, error: "Excel file or data context required" });
     }
+  } catch {
+    throw new BadRequest("Could not read this spreadsheet. Please upload a valid XLSX, XLS or CSV file.");
+  }
+  if (!rows.length) throw new BadRequest("The spreadsheet is empty");
+  return rows;
+};
 
-    if (!question) {
-      return res.status(400).json({ success: false, error: "Question required" });
-    }
+export const generateExcelChart = handler("Generate Excel chart", async (req, res) => {
+  const question = requireString(req.body?.question, "Question required");
 
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.status(403).json({ success: false, error: "Free limit reached." });
-    }
+  // The first question uploads the file; follow-ups send the columns and a sample back
+  const data = req.file ? readSpreadsheet(await fs.readFile(req.file.path)) : undefined;
+  const columns = data ? Object.keys(data[0]) : req.body.columns;
+  const sample = data ? data.slice(0, 10) : req.body.sample;
+  if (!Array.isArray(columns) || !columns.length || !Array.isArray(sample)) {
+    throw new BadRequest("Spreadsheet required");
+  }
 
-    // Strong JSON-only prompt
-    const enhancedPrompt = `
+  const chartConfig = await generateJson(`
 You are a professional data analyst.
 Dataset Columns:
-${columns.join(", ")}
+${JSON.stringify(columns)}
 
-Sample Data Structure:
+Sample Rows (the full dataset is larger, so do not state totals from these):
 ${JSON.stringify(sample)}
 
 User Question:
 "${question}"
 
-IMPORTANT:
-Return ONLY a valid JSON block mapping this request to a chart description.
-Required format:
+Map this request to a chart. xAxis and yAxis must be copied exactly from the column list.
+Return ONLY a valid JSON object in this format:
 {
   "chartType": "bar | line | pie | area",
   "xAxis": "column_name",
   "yAxis": "column_name",
   "aggregation": "sum | avg | count | none",
   "title": "A descriptive title for the chart",
-  "insight": "A 1-sentence analytical insight about this query..."
+  "insight": "One sentence on what this chart shows"
 }
+`, { maxTokens: 800 });
 
-Do NOT include any explanations, markdown, or text before/after the JSON.
-`;
-
-    const rawContent = await generateGemini(enhancedPrompt);
-    const cleaned = rawContent
-      .replace(/```json/g, "")
-      .replace(/```/g, "")
-      .trim();
-
-    let chartConfig;
-    try {
-      chartConfig = JSON.parse(cleaned);
-    } catch (err) {
-      return res.status(500).json({ success: false, error: "AI returned invalid JSON: " + cleaned });
-    }
-
-    // Save to DB
-    const sql = getSql();
-    if (sql && userId) {
-      try {
-        await sql`
-          INSERT INTO creations (user_id, prompt, content, type)
-          VALUES (${userId}, ${question}, ${cleaned}, 'excel_chart')
-        `;
-      } catch (dbError) {
-        console.log("DB save failed:", dbError.message);
-      }
-    }
-
-    if (hasClerkKeys && plan !== "premium" && userId) {
-      await updateUsage(userId, plan, freeUsage);
-    }
-
-    res.json({
-      success: true,
-      chartConfig,
-      columns,
-      sample,
-      data,
-    });
-  } catch (error) {
-    console.error("Generate Excel Chart Error:", error);
-    res.status(500).json({
-      success: false,
-      error: error.message,
-    });
+  const findColumn = (name) =>
+    columns.find((column) => column === name) ??
+    columns.find((column) => column.trim().toLowerCase() === String(name).trim().toLowerCase());
+  chartConfig.xAxis = findColumn(chartConfig.xAxis);
+  chartConfig.yAxis = findColumn(chartConfig.yAxis);
+  if (!chartConfig.xAxis || !chartConfig.yAxis) {
+    throw new Error("Could not match that question to your columns. Try naming the columns to compare.");
   }
-};
+  if (!["bar", "line", "pie", "area"].includes(chartConfig.chartType)) chartConfig.chartType = "bar";
 
-export const generateCampaign = async (req, res) => {
-  try {
-    const { userId } = req.auth || {};
-    const { articleTitle, articleContent } = req.body || {};
-    const plan = req.plan;
-    const freeUsage = req.free_usage ?? 0;
-
-    if (!articleContent) {
-      return res.status(400).json({ success: false, error: "Article content is required" });
-    }
-
-    if (plan !== "premium" && freeUsage >= 10) {
-      return res.status(403).json({ success: false, error: "Free limit reached. Upgrade to premium." });
-    }
-
-    // Retrieve Brand profile context if exists
-    let brandContext = "";
-    const sql = getSql();
-    if (sql && userId) {
-      try {
-        const brandProfile = await sql`SELECT * FROM brand_profiles WHERE user_id = ${userId}`;
-        if (brandProfile.length > 0) {
-          const bp = brandProfile[0];
-          brandContext = `
-STRICT BRANDING GUIDELINES:
-- Brand Name: "${bp.brand_name}"
-- Target Audience: "${bp.target_audience}"
-- Tone of Voice: "${bp.tone_of_voice}"
-- Brand Description: "${bp.brand_description}"
-Ensure the social media copy aligns perfectly with this brand's voice and tone.
-`;
-        }
-      } catch (dbError) {
-        console.log("Failed to fetch brand profile for campaign, continuing:", dbError.message);
-      }
-    }
-
-    const enhancedPrompt = `
-You are an expert social media marketer and content strategist.
-Given the following article, generate a highly engaging multi-channel social media campaign.
-
-Article Title: ${articleTitle || "Untitled"}
-Article Content:
-${articleContent}
-
-${brandContext}
-
-Please generate the campaign copy for the following channels:
-1. LinkedIn Post: An engaging, thought-provoking hook, a structured summary of the key takeaways (using bullet points/emojis), and 3-5 relevant hashtags.
-2. Twitter (X) Thread: A 3 to 5 tweet thread. The first tweet should be a hook to draw readers in. The subsequent tweets should expand on the key findings, and the final tweet should wrap it up with a call to action.
-3. Instagram Caption: An engaging, visual caption with a summary, relevant emojis, and hashtags.
-
-IMPORTANT:
-Return ONLY a valid JSON block containing the generated campaign. Do NOT include any explanations, introductory text, markdown formatting blocks (like \`\`\`json), or text before/after the JSON.
-Required format:
-{
-  "linkedin": "LinkedIn copy here",
-  "twitter": ["Tweet 1 copy", "Tweet 2 copy", "Tweet 3 copy", "Tweet 4 copy", "Tweet 5 copy"],
-  "instagram": "Instagram copy here"
-}
-`;
-
-    const rawContent = await generateGemini(enhancedPrompt);
-    const cleaned = rawContent
-      .replace(/```json/g, "")
-      .replace(/```/g, "")
-      .trim();
-
-    let campaign;
-    try {
-      campaign = JSON.parse(cleaned);
-    } catch (err) {
-      return res.status(500).json({ success: false, error: "AI returned invalid JSON: " + cleaned });
-    }
-
-    // Save to DB
-    if (sql && userId) {
-      try {
-        await sql`
-          INSERT INTO creations (user_id, prompt, content, type)
-          VALUES (${userId}, ${articleTitle || 'Social campaign'}, ${cleaned}, 'campaign')
-        `;
-      } catch (dbError) {
-        console.log("DB save failed for campaign:", dbError.message);
-      }
-    }
-
-    if (hasClerkKeys && plan !== "premium" && userId) {
-      await updateUsage(userId, plan, freeUsage);
-    }
-
-    res.json({
-      success: true,
-      campaign
-    });
-  } catch (error) {
-    console.error("Generate Campaign Error:", error);
-    res.status(500).json({ success: false, error: error.message });
-  }
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+  await saveCreation(req, { prompt: question, content: JSON.stringify(chartConfig), type: "excel_chart" });
+  await recordUsage(req);
+  res.json({ success: true, chartConfig, columns, sample, data });
+});

@@ -1,40 +1,62 @@
-import { clerkClient } from "@clerk/express";
+import { clerkClient, getAuth } from "@clerk/express";
+import { hasClerkKeys, isProduction } from "../configs/env.js";
+import { ensureDb } from "../configs/db.js";
 
-//middleware to check userId and premiumPlan
+export const FREE_LIMIT = 10;
 
+// Identifies the user. Sets req.userId and req.plan.
 export const auth = async (req, res, next) => {
   try {
-    // Match server's validation: only treat as configured when keys look valid
-    const hasClerkKeys =
-      typeof process.env.CLERK_PUBLISHABLE_KEY === 'string' &&
-      process.env.CLERK_PUBLISHABLE_KEY.startsWith('pk_') &&
-      typeof process.env.CLERK_SECRET_KEY === 'string' &&
-      process.env.CLERK_SECRET_KEY.startsWith('sk_')
-
-    // In dev (no valid Clerk keys), fall back to a stub user id
-    const userId = req.auth?.userId || (hasClerkKeys ? undefined : 'dev-user')
-    const has = req.auth?.has || (() => false)
-
-    if (!userId) {
-      return res.status(401).json({ error: 'Unauthenticated' })
+    if (hasClerkKeys) {
+      const { userId, has } = getAuth(req);
+      if (!userId) {
+        return res.status(401).json({ success: false, error: "Unauthenticated" });
+      }
+      req.userId = userId;
+      req.plan = has({ plan: "premium" }) ? "premium" : "free";
+    } else if (!isProduction) {
+      req.userId = "dev-user";
+      req.plan = "free";
+    } else {
+      return res.status(401).json({ success: false, error: "Authentication is not configured" });
     }
 
-    const hasPremiumPlan = Boolean(has({ plan: 'premium' }))
+    await ensureDb();
+    next();
+  } catch (error) {
+    next(error);
+  }
+};
 
-    let freeUsage = 0
-    if (hasClerkKeys) {
-      
-      const user = await clerkClient.users.getUser(userId)
-      freeUsage = Number(user?.privateMetadata?.free_usage || 0)
-      if (!hasPremiumPlan && freeUsage >= 10) {
-        return res.status(403).json({ error: 'Free plan limit reached' })
+// Blocks free users who have used up their AI generations. Runs after auth, and
+// only on AI routes, so the dashboard and community stay reachable.
+export const checkUsage = async (req, res, next) => {
+  try {
+    req.free_usage = 0;
+    if (hasClerkKeys && req.plan !== "premium") {
+      const user = await clerkClient.users.getUser(req.userId);
+      req.free_usage = Number(user.privateMetadata?.free_usage) || 0;
+      if (req.free_usage >= FREE_LIMIT) {
+        return res.status(403).json({
+          success: false,
+          error: "Free limit reached. Upgrade to premium for more usage.",
+        });
       }
     }
-
-    req.plan = hasPremiumPlan ? 'premium' : 'free'
-    req.free_usage = freeUsage
-    return next()
+    next();
   } catch (error) {
-    return res.json({ success: false, error: error.message })
+    next(error);
   }
-}
+};
+
+export const recordUsage = async (req) => {
+  if (!hasClerkKeys || req.plan === "premium") return;
+  try {
+    // updateUserMetadata merges, so other private metadata is kept
+    await clerkClient.users.updateUserMetadata(req.userId, {
+      privateMetadata: { free_usage: req.free_usage + 1 },
+    });
+  } catch (error) {
+    console.error("Failed to update usage:", error.message);
+  }
+};

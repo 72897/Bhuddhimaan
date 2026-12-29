@@ -201,16 +201,13 @@
             logResult('serverResult', '🔄 Checking server status...', 'info');
 
             try {
-                const response = await fetch(`${API_BASE}/test-upload`, {
-                    method: 'POST',
-                    body: new FormData()
-                });
+                const response = await fetch(new URL('/', API_BASE));
 
                 if (response.ok) {
                     logResult('serverResult', 
                         `✅ SERVER IS RUNNING!\n` +
                         `Status: ${response.status}\n` +
-                        `Endpoint: /api/ai/test-upload is accessible`, 
+                        `The API is accessible`, 
                         'success'
                     );
                 } else {
@@ -226,7 +223,7 @@
                     `❌ SERVER NOT REACHABLE!\n` +
                     `Error: ${error.message}\n` +
                     `Make sure to:\n` +
-                    `1. Start the backend: cd client/server && npm run server\n` +
+                    `1. Start the backend: cd server && npm run dev\n` +
                     `2. Check if port 3000 is available`, 
                     'error'
                 );

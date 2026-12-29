@@ -1,35 +1,35 @@
 import multer from "multer";
-import path from "path";
-import fs from "fs";
-import os from "os";
 
-// Use system temporary directory or memory for uploads on read-only filesystems
-
+// Uploads go to the system temp directory, which is writable on serverless hosts
 const storage = multer.diskStorage({});
 
-const upload = multer({storage});
+const upload = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 },
+});
 
-
-// Specific configuration for resume uploads
-const resumeUpload = multer({
-    storage: storage,
-    limits: {
-        fileSize: 5 * 1024 * 1024, // 5MB limit for resumes
-    },
+const imageUpload = multer({
+    storage,
+    limits: { fileSize: 10 * 1024 * 1024 },
     fileFilter: function (req, file, cb) {
-        // Accept PDF and document files for resumes
-        const allowedMimeTypes = [
-            'application/pdf',
-            'application/msword',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-        ];
-        
-        if (allowedMimeTypes.includes(file.mimetype)) {
+        if (["image/png", "image/jpeg", "image/webp"].includes(file.mimetype)) {
             cb(null, true);
         } else {
-            cb(new Error('Only PDF and Word documents are allowed for resumes!'), false);
+            cb(Object.assign(new Error("Only PNG, JPEG and WebP images are supported."), { status: 400 }));
         }
     }
 });
 
-export { upload as default, resumeUpload };
+const resumeUpload = multer({
+    storage,
+    limits: { fileSize: 5 * 1024 * 1024 },
+    fileFilter: function (req, file, cb) {
+        if (file.mimetype === "application/pdf") {
+            cb(null, true);
+        } else {
+            cb(Object.assign(new Error("Only PDF resumes are supported."), { status: 400 }));
+        }
+    }
+});
+
+export { upload as default, imageUpload, resumeUpload };

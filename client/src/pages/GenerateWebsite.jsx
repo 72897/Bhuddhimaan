@@ -1,10 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from "react";
-import { Sparkles, Code, Play, Download, Wand2, MousePointerClick, Edit2, RotateCcw } from "lucide-react";
+import { Sparkles, Code, Play, Download, Wand2, MousePointerClick, Edit2, Loader2 } from "lucide-react";
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import { toast } from "react-hot-toast";
 import { useAuth } from "@clerk/clerk-react";
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL || "";
 
 const GenerateWebsite = () => {
   const [prompt, setPrompt] = useState("");
@@ -19,12 +18,13 @@ const GenerateWebsite = () => {
   const [modifying, setModifying] = useState(false);
 
   const isDragging = useRef(false);
+  const iframeRef = useRef(null);
   const { getToken } = useAuth();
 
   // Listen to postMessage from iframe
   useEffect(() => {
     const handleMessage = (e) => {
-      if (e.data && e.data.type === "ELEMENT_CLICKED") {
+      if (e.source === iframeRef.current?.contentWindow && e.data?.type === "ELEMENT_CLICKED") {
         setSelectedElement(e.data.element);
       }
     };
@@ -50,6 +50,7 @@ const GenerateWebsite = () => {
           }
           
           const el = e.target;
+          const className = el.getAttribute('class') || '';
           el.classList.add('buddhimaan-highlight');
           el.style.outline = '3px solid #6366f1';
           el.style.outlineOffset = '2px';
@@ -59,15 +60,15 @@ const GenerateWebsite = () => {
             element: {
               tagName: el.tagName,
               id: el.id,
-              className: el.className,
-              innerText: el.innerText || el.value || ""
+              className,
+              innerText: (el.innerText || el.value || '').slice(0, 300)
             }
           }, '*');
         });
       </script>
     `;
 
-    if (code.includes("<body")) {
+    if (code.includes("</body>")) {
       return code.replace("</body>", `${clickScript}</body>`);
     }
 
@@ -142,7 +143,7 @@ const GenerateWebsite = () => {
       setSelectedElement(null);
       toast.success("Website generated!");
     } catch (error) {
-      toast.error(error.message || "Server error");
+      toast.error(getErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -182,7 +183,7 @@ const GenerateWebsite = () => {
       setEditInstruction("");
       toast.success("Section updated!");
     } catch (error) {
-      toast.error(error.message || "Modification failed");
+      toast.error(getErrorMessage(error));
     } finally {
       setModifying(false);
     }
@@ -217,19 +218,19 @@ const GenerateWebsite = () => {
       {/* Form */}
       <form
         onSubmit={onSubmitHandler}
-        className="w-full max-w-4xl bg-white p-6 rounded-xl border border-gray-250 shadow-sm mx-auto flex flex-col gap-4 text-slate-700"
+        className="w-full max-w-4xl bg-white p-6 rounded-xl border border-gray-200 shadow-sm mx-auto flex flex-col gap-4 text-slate-700"
       >
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Describe your landing page (e.g. 'A sleek dark mode marketing page for a cyber security firm with pricing cards, testimonials, and primary colors as neon purple')..."
           rows={3}
-          className="w-full border border-gray-350 p-3 bg-white text-gray-900 rounded-lg focus:border-blue-500 focus:outline-none resize-none text-xs"
+          className="w-full border border-gray-300 p-3 bg-white text-gray-900 rounded-lg focus:border-blue-500 focus:outline-none resize-none text-xs"
         />
 
         <button
           disabled={loading}
-          className="w-full bg-gradient-to-r from-blue-600 to-blue-450 text-white font-bold py-2.5 rounded-lg flex justify-center items-center gap-1.5 cursor-pointer shadow-xs transition hover:opacity-95 text-xs"
+          className="w-full bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2.5 rounded-lg flex justify-center items-center gap-1.5 cursor-pointer shadow-xs transition hover:opacity-95 text-xs"
         >
           {loading ? (
             <span className="w-4 h-4 my-0.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -281,16 +282,17 @@ const GenerateWebsite = () => {
               className="h-full border-r border-slate-800 flex flex-col relative transition-all duration-100"
             >
               {/* Sandbox Tip Banner */}
-              <div className="px-4 py-2 bg-slate-950/50 border-b border-slate-850 text-[10px] text-slate-400 flex items-center gap-2 font-medium">
+              <div className="px-4 py-2 bg-slate-950/50 border-b border-slate-800 text-[10px] text-slate-400 flex items-center gap-2 font-medium">
                 <MousePointerClick size={12} />
                 <span>Tip: Click on any text, button, or header in the preview to select and modify it.</span>
               </div>
 
               {/* Iframe View */}
               <iframe
+                ref={iframeRef}
                 title="preview"
                 srcDoc={iframeSrcDoc}
-                sandbox="allow-scripts allow-same-origin"
+                sandbox="allow-scripts"
                 className="w-full flex-1 bg-white"
               />
 
@@ -312,7 +314,7 @@ const GenerateWebsite = () => {
                   </div>
 
                   {selectedElement.innerText && (
-                    <div className="text-[11px] text-slate-350 italic truncate max-w-full">
+                    <div className="text-[11px] text-slate-300 italic truncate max-w-full">
                       "{selectedElement.innerText}"
                     </div>
                   )}
@@ -328,7 +330,7 @@ const GenerateWebsite = () => {
                     <button
                       type="submit"
                       disabled={modifying}
-                      className="px-4 py-2 bg-blue-650 hover:bg-blue-600 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-75"
+                      className="px-4 py-2 bg-blue-600 hover:bg-blue-600 text-white text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-75"
                     >
                       {modifying ? (
                         <Loader2 size={14} className="animate-spin" />
@@ -347,7 +349,7 @@ const GenerateWebsite = () => {
             {/* Resize Split-drag Handle */}
             {showCode && (
               <div
-                className="w-1 bg-slate-850 cursor-col-resize hover:bg-indigo-500 transition-colors hidden lg:block"
+                className="w-1 bg-slate-800 cursor-col-resize hover:bg-indigo-500 transition-colors hidden lg:block"
                 onMouseDown={startDrag}
               />
             )}
@@ -381,23 +383,5 @@ const GenerateWebsite = () => {
     </div>
   );
 };
-
-// Loader icon replacement
-const Loader2 = ({ size = 20, className = "" }) => (
-  <svg
-    xmlns="http://www.w3.org/2000/svg"
-    width={size}
-    height={size}
-    viewBox="0 0 24 24"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="2"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={`lucide lucide-loader-2 ${className}`}
-  >
-    <path d="M21 12a9 9 0 1 1-6.219-8.56" />
-  </svg>
-);
 
 export default GenerateWebsite;

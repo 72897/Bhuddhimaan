@@ -161,12 +161,33 @@ VITE_BASE_URL=http://localhost:3000
 # Database
 DATABASE_URL=your_postgresql_connection_string
 
-# Clerk Authentication
+# Clerk Authentication (both keys are required in production)
+CLERK_PUBLISHABLE_KEY=your_clerk_publishable_key
 CLERK_SECRET_KEY=your_clerk_secret_key
 
-# AI Services
+# Text tools: OpenRouter is used when set, with Gemini as the fallback
 GEMINI_API_KEY=your_gemini_api_key
-GOOGLE_API_KEY=your_google_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
+
+# Image generation, and background removal when REMOVEBG_API_KEY is not set
+CLIPDROP_API_KEY=your_clipdrop_api_key
+REMOVEBG_API_KEY=your_removebg_api_key
+
+# Object removal: OpenAI is used when set, otherwise Gemini
+OPENAI_API_KEY=your_openai_api_key
+
+# Image storage (images are stored in the database when not set)
+CLOUDINARY_CLOUD_NAME=your_cloud_name
+CLOUDINARY_API_KEY=your_cloudinary_api_key
+CLOUDINARY_API_SECRET=your_cloudinary_api_secret
+
+# Newsletter welcome email (optional)
+EMAIL_USER=your_gmail_address
+EMAIL_PASS=your_gmail_app_password
+CLIENT_URL=https://your-frontend-url
+
+# Optional model overrides
+# GEMINI_MODEL, GEMINI_IMAGE_MODEL, OPENROUTER_MODEL, OPENAI_IMAGE_MODEL
 
 # Server Configuration
 PORT=3000

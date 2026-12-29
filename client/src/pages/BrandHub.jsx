@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { Sparkles, Shield, Palette, Save, Loader2, Sparkle } from "lucide-react";
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import { useAuth } from "@clerk/clerk-react";
 import { toast } from "react-hot-toast";
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL || "";
 
 const BrandHub = () => {
   const [brandName, setBrandName] = useState("");
@@ -51,14 +50,14 @@ const BrandHub = () => {
         }
       } catch (error) {
         console.error("Error fetching brand profile:", error);
-        toast.error("Failed to load brand profile.");
+        toast.error(getErrorMessage(error));
       } finally {
         setLoading(false);
       }
     };
 
     fetchBrandProfile();
-  }, []);
+  }, [getToken]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -93,7 +92,7 @@ const BrandHub = () => {
       }
     } catch (error) {
       console.error("Error saving brand profile:", error);
-      toast.error("Error saving brand profile.");
+      toast.error(getErrorMessage(error));
     } finally {
       setSaving(false);
     }
@@ -222,7 +221,7 @@ const BrandHub = () => {
           <button
             type="submit"
             disabled={saving}
-            className="w-full flex justify-center items-center gap-2 bg-gradient-to-r from-blue-600 to-blue-450 text-white font-bold py-3 mt-2 text-sm rounded-lg cursor-pointer hover:opacity-95 transition disabled:opacity-50 shadow-sm"
+            className="w-full flex justify-center items-center gap-2 bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-3 mt-2 text-sm rounded-lg cursor-pointer hover:opacity-95 transition disabled:opacity-50 shadow-sm"
           >
             {saving ? (
               <>
@@ -253,7 +252,7 @@ const BrandHub = () => {
 
               <div className="p-3 rounded-lg bg-slate-950/40 border border-slate-800 flex flex-col gap-1">
                 <span className="text-[9px] text-slate-500 uppercase font-semibold">Voice Tone</span>
-                <span className="text-xs font-semibold text-slate-350">{tone}</span>
+                <span className="text-xs font-semibold text-slate-300">{tone}</span>
               </div>
 
               <div className="p-3 rounded-lg bg-slate-950/40 border border-slate-800 flex flex-col gap-1">

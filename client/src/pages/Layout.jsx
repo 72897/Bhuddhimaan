@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
-import { Outlet, useNavigate } from 'react-router-dom'
-import { assets } from '../assets/assets'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { HiMenu, HiX } from 'react-icons/hi'
 import Sidebar from '../components/Sidebar'
 import { SignIn, useUser } from '@clerk/clerk-react'
@@ -11,9 +10,17 @@ import logo from '../assets/logo1.png'
 
 const Layout = () => {
   const navigate = useNavigate()
+  const { pathname } = useLocation()
   const [sidebar, setSidebar] = useState(false)
-  const { user } = useUser();
+  const { isLoaded, user } = useUser();
 
+  if (!isLoaded) {
+    return (
+      <div className='flex items-center justify-center h-screen'>
+        <span className='w-8 h-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin'></span>
+      </div>
+    )
+  }
 
   return user ? (
     <div className='relative flex flex-col h-screen overflow-hidden bg-gray-100 dark:bg-gray-900'>
@@ -43,7 +50,7 @@ const Layout = () => {
     </div>
   ) : (
     <div className='flex items-center justify-center h-screen '>
-      <SignIn />
+      <SignIn routing='hash' fallbackRedirectUrl={pathname} signUpFallbackRedirectUrl={pathname} />
     </div>
   )
 }

@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useAuth, useUser } from "@clerk/clerk-react";
 import { Heart } from "lucide-react";
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast";
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
+import CreationImage from "../components/CreationImage";
 
 const Community = () => {
   const [creations, setCreations] = useState([]);
@@ -13,8 +13,7 @@ const Community = () => {
   const { getToken } = useAuth();
 
   // Fetch all published creations
-  const fetchCreations = async () => {
-    setLoading(true);
+  const fetchCreations = useCallback(async () => {
     try {
       const token = await getToken();
       const { data } = await axios.get("/api/user/get-published-creations", {
@@ -26,13 +25,13 @@ const Community = () => {
       if (data.success) {
         setCreations(data.creations);
       } else {
-        toast.error(data.message || "Failed to fetch creations");
+        toast.error(data.error || "Failed to fetch creations");
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || "Error fetching creations");
+      toast.error(getErrorMessage(error));
     }
     setLoading(false);
-  };
+  }, [getToken]);
 
   // Toggle like on an image
   const imageLikeToggle = async (id) => {
@@ -50,20 +49,20 @@ const Community = () => {
 
       if (data.success) {
         toast.success(data.message || "Action successful");
-        await fetchCreations();
+        setCreations((current) =>
+          current.map((item) => (item.id === id ? { ...item, likes: data.likes } : item))
+        );
       } else {
-        toast.error(data.message || "Failed to toggle like");
+        toast.error(data.error || "Failed to toggle like");
       }
     } catch (error) {
-      toast.error(error.response?.data?.message || error.message);
+      toast.error(getErrorMessage(error));
     }
   };
 
   useEffect(() => {
-    if (user) {
-      fetchCreations();
-    }
-  }, [user]);
+    fetchCreations();
+  }, [fetchCreations]);
 
   return !loading ? (
     <div className="h-full w-full overflow-y-auto flex flex-col justify-start p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
@@ -71,27 +70,21 @@ const Community = () => {
 
       {/* Grid for cards */}
       <div className="w-full grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 bg-transparent pb-8">
-        {loading ? (
-          <p className="text-center col-span-full text-white">Loading...</p>
-        ) : (creations || []).length === 0 ? (
+        {(creations || []).length === 0 ? (
           <p className="text-center col-span-full text-white">No creations found</p>
         ) : (
-          (creations || []).map((creation, index) => (
+          (creations || []).map((creation) => (
             <div
-              key={index}
+              key={creation.id}
               className="relative group rounded-xl overflow-hidden shadow-md hover:shadow-xl transition text-white"
             >
               {/* Image with fixed aspect ratio */}
               <div className="aspect-[3/4] w-full">
-                <img
-                  src={creation.content}
-                  alt=""
-                  className="w-full h-full object-cover"
-                />
+                <CreationImage creation={creation} className="w-full h-full object-cover" />
               </div>
 
               {/* Overlay on hover */}
-              <div className="absolute inset-0 flex flex-col justify-end p-3 bg-gradient-to-b from-transparent to-black/70 opacity-0 group-hover:opacity-100 transition">
+              <div className="absolute inset-0 flex flex-col justify-end p-3 bg-gradient-to-b from-transparent to-black/70 sm:opacity-0 group-hover:opacity-100 transition">
                 <p className="text-sm text-white mb-2">{creation.prompt}</p>
 
                 <div className="flex items-center gap-2 text-white">
@@ -99,7 +92,7 @@ const Community = () => {
                   <Heart
                     onClick={() => imageLikeToggle(creation.id)}
                     className={`w-5 h-5 hover:scale-110 transition cursor-pointer ${(creation.likes || []).includes(user?.id)
-                      ? "text-red-500"
+                      ? "text-red-500 fill-red-500"
                       : "text-gray-300"
                       }`}
                   />

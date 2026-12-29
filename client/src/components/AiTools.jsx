@@ -1,7 +1,6 @@
 import React from 'react';
 import { AiToolsData } from '../assets/assets';
 import { useNavigate } from 'react-router-dom';
-import { useUser } from '@clerk/clerk-react';
 import gradientBackground from '../assets/pattern.png';
 import { IconCloud } from "../components/ui/icon-cloud";
 
@@ -77,7 +76,6 @@ const images = [
 
 const AiTools = () => {
   const navigate = useNavigate();
-  const { user } = useUser();
 
   return (
    <div 
@@ -103,7 +101,7 @@ const AiTools = () => {
           return (
             <div
               key={index}
-              onClick={() => user && navigate(tool.path)}
+              onClick={() => navigate(tool.path)}
               className="w-[360px] max-sm:w-full min-h-46 bg-slate-200 rounded-xl border border-gray-100 shadow-lg hover:shadow-2xl transition-transform transform hover:scale-110 cursor-pointer p-6 flex flex-col items-start"
             >
               {/* Tool Avatar */}

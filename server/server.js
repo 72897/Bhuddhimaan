@@ -1,55 +1,46 @@
+import { hasClerkKeys, isProduction } from './configs/env.js';
 import express from 'express';
 import cors from 'cors';
-import dotenv from 'dotenv';
-import { clerkMiddleware, requireAuth } from '@clerk/express';
-import subscriptionRoutes from "./routes/subscription.routes.js";
-
-// Load environment variables
-dotenv.config();
-
-// Debug environment variables
-console.log("🔧 Environment Debug:");
-console.log("  - ANDORAI_API_KEY exists:", !!process.env.ANDORAI_API_KEY);
-console.log("  - ANDORAI_API_KEY length:", process.env.ANDORAI_API_KEY?.length || 0);
-console.log("  - GEMINI_API_KEY exists:", !!process.env.GEMINI_API_KEY);
-console.log("  - CLIPDROP_API_KEY exists:", !!process.env.CLIPDROP_API_KEY);
-console.log("  - APILAYER_KEY exists:", !!process.env.APILAYER_KEY);
+import { clerkMiddleware } from '@clerk/express';
+import subscriptionRoutes from './routes/subscription.routes.js';
 import aiRouter from './routes/aiRoutes.js';
-import Cloudinary from './configs/cloudinary.js';
 import userRouter from './routes/userRoutes.js';
 import brandRouter from './routes/brandRoutes.js';
 
 const app = express();
 
-// ✅ initialize cloudinary
-
 app.use(cors());
-app.use(express.json());
+// Generated websites, resumes and articles are sent back to the API as JSON
+app.use(express.json({ limit: '10mb' }));
 
-// Conditionally enable Clerk only when keys are configured and look valid
-const hasValidClerkKeys =
-  typeof process.env.CLERK_PUBLISHABLE_KEY === 'string' &&
-  process.env.CLERK_PUBLISHABLE_KEY.startsWith('pk_') &&
-  typeof process.env.CLERK_SECRET_KEY === 'string' &&
-  process.env.CLERK_SECRET_KEY.startsWith('sk_');
+app.get('/', (req, res) => {
+  res.send('Server is Live!');
+});
 
-if (hasValidClerkKeys) {
+if (hasClerkKeys) {
   app.use(clerkMiddleware());
+} else if (isProduction) {
+  console.error('Clerk keys are missing: authenticated routes will return 401');
 } else {
-  // Dev fallback: inject minimal auth shape so downstream code can read req.auth
-  app.use((req, _res, next) => {
-    req.auth = { userId: 'dev-user', has: () => false };
-    next();
-  });
+  console.warn('Clerk keys are missing: every request runs as "dev-user"');
 }
 
 app.use('/api/ai', aiRouter);
 app.use('/api/user', userRouter);
 app.use('/api/brand', brandRouter);
-app.use("/api", subscriptionRoutes);
+app.use('/api', subscriptionRoutes);
 
-app.get('/', (req, res) => {
-  res.send('Server is Live!');
+app.use((req, res) => {
+  res.status(404).json({ success: false, error: 'Not found' });
+});
+
+app.use((error, req, res, _next) => {
+  const status = error.status || error.statusCode || 500;
+  if (status >= 500) console.error('Unhandled error:', error);
+  res.status(status).json({
+    success: false,
+    error: status >= 500 ? 'Internal server error' : error.message,
+  });
 });
 
 // Conditionally listen only when not running in serverless environment
@@ -61,4 +52,3 @@ if (!process.env.VERCEL) {
 }
 
 export default app;
-

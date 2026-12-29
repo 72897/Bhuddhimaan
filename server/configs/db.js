@@ -1,7 +1,7 @@
 import { neon } from '@neondatabase/serverless'
 
 let sql = null;
-let initialized = false;
+let ready = null;
 
 const initDb = async (connection) => {
   try {
@@ -12,6 +12,7 @@ const initDb = async (connection) => {
       CREATE TABLE IF NOT EXISTS creations (
         id SERIAL PRIMARY KEY,
         user_id VARCHAR(255) NOT NULL,
+        title TEXT,
         prompt TEXT,
         content TEXT,
         type VARCHAR(100),
@@ -46,8 +47,10 @@ const initDb = async (connection) => {
     `;
     
     console.log("✅ Database tables initialized successfully");
+    return true;
   } catch (error) {
     console.error("❌ Database initialization failed:", error.message);
+    return false;
   }
 };
 
@@ -55,12 +58,16 @@ const initDb = async (connection) => {
 export const getSql = () => {
   if (!sql && process.env.DATABASE_URL) {
     sql = neon(process.env.DATABASE_URL);
-    if (!initialized) {
-      initialized = true;
-      initDb(sql); // run async without blocking
-    }
   }
   return sql;
+};
+
+// Resolves once the tables exist, so the first request cannot race their creation
+export const ensureDb = async () => {
+  const connection = getSql();
+  if (!connection) return;
+  if (!ready) ready = initDb(connection);
+  if (!(await ready)) ready = null; // retry on the next request
 };
 
 export default getSql;

@@ -1,15 +1,13 @@
-import React, { useState, useEffect } from "react"
+import React, { useState } from "react"
 import { Upload, Eraser, Loader2 } from "lucide-react"
 import axios from "axios"
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast"
 import { useAuth } from "@clerk/clerk-react"
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
 
 const RemoveBackground = () => {
   const [image, setImage] = useState(null)
   const [previewImage, setPreviewImage] = useState(null)
-  const [processedImage, setProcessedImage] = useState(null)
   const [loading, setLoading] = useState(false)
   const [content, setContent] = useState('')
 
@@ -43,20 +41,13 @@ const RemoveBackground = () => {
       if (data.success) {
         setContent(data.content) // backend returns processed image URL
       } else {
-        toast.error(data.message || "Something went wrong")
+        toast.error(data.error || "Something went wrong")
       }
     } catch (error) {
-      toast.error(error.message || "Request failed")
+      toast.error(getErrorMessage(error))
     }
     setLoading(false)
   }
-
-  // Clear the preview image and content if the image is changed
-  useEffect(() => {
-    if (image) {
-      setPreviewImage(URL.createObjectURL(image))
-    }
-  }, [image])
 
   return (
     <div className="h-full w-full overflow-y-auto flex items-center justify-center bg-gray-100 dark:bg-gray-900 p-8 scroll-hidden">
@@ -72,12 +63,12 @@ const RemoveBackground = () => {
           <label className="block cursor-pointer mt-4">
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               onChange={handleFileChange}
               className="hidden"
             />
             <div className="w-full p-4 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 text-center hover:border-orange-400 hover:bg-orange-50 transition">
-              {image ? `📎 ${image.name}` : "Drag & Drop or Click to Upload"}
+              {image ? `📎 ${image.name}` : "Click to Upload"}
             </div>
           </label>
 

@@ -1,9 +1,20 @@
 import React from "react";
 import Markdown from "react-markdown";
 import { Button } from "./ui/button";
+import CreationImage from "./CreationImage";
+
+const formatContent = (content) => {
+  try {
+    return JSON.stringify(JSON.parse(content), null, 2);
+  } catch {
+    return content;
+  }
+};
 
 const CreationItem = ({ item }) => {
   const [expanded, setExpanded] = React.useState(false);
+
+  const isJson = /^\s*\{/.test(item.content || "");
 
   return (
     <div
@@ -27,15 +38,15 @@ const CreationItem = ({ item }) => {
       </div>
 
       {expanded && (
-        <div className="mt-4">
+        <div className="mt-4 cursor-auto" onClick={(e) => e.stopPropagation()}>
           {item.type === "image" ? (
-            <img
-              src={item.content}
-              alt="image"
-              className="mt-3 w-full max-w-md rounded-md"
-            />
+            <CreationImage creation={item} className="mt-3 w-full max-w-md rounded-md" />
+          ) : item.type === "generated_website" || isJson ? (
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-gray-900 p-3 text-xs text-gray-100">
+              {formatContent(item.content)}
+            </pre>
           ) : (
-            <div className="prose prose-sm max-w-none text-gray-800">
+            <div className="prose prose-sm max-w-none rounded-md bg-white p-4 text-gray-800">
               <Markdown
                 components={{
                   h1: ({ node, ...props }) => (
@@ -59,17 +70,12 @@ const CreationItem = ({ item }) => {
                   p: ({ node, ...props }) => (
                     <p className="mb-3 leading-relaxed" {...props} />
                   ),
-                  code: ({ node, inline, className, ...props }) =>
-                    inline ? (
-                      <code
-                        className="bg-gray-100 px-1 py-0.5 rounded text-sm font-mono"
-                        {...props}
-                      />
-                    ) : (
-                      <pre className="bg-gray-900 text-gray-100 p-3 rounded-md overflow-x-auto text-sm">
-                        <code {...props} />
-                      </pre>
-                    ),
+                  pre: ({ node, ...props }) => (
+                    <pre
+                      className="bg-gray-900 text-gray-100 p-3 rounded-md overflow-x-auto text-sm mb-3"
+                      {...props}
+                    />
+                  ),
                   blockquote: ({ node, ...props }) => (
                     <blockquote
                       className="border-l-4 border-gray-300 pl-3 italic text-gray-600"

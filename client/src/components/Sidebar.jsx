@@ -38,12 +38,10 @@ const Sidebar = ({ sidebar, setSidebar }) => {
   const { openUserProfile } = useClerk(); // ✅ added
   const userName = user?.fullName || 'User Profile';
 
-  const isVisible = true;
-
   return (
     <div className=' dark h-full  bg-gray-100 dark:bg-gray-900'>
       <div
-        className={`w-60 bg-gray-100  dark:bg-gray-900 border-r border-gray flex flex-col justify-between items-center max-sm:absolute top-0 bottom-0 ${isVisible ? 'translate-x-0' : '-translate-x-full'
+        className={`w-60 bg-gray-100  dark:bg-gray-900 border-r border-gray flex flex-col justify-between items-center h-full overflow-y-auto scroll-hidden z-40 max-sm:absolute top-0 bottom-0 right-0 ${sidebar ? 'max-sm:translate-x-0' : 'max-sm:translate-x-full'
           } transition-transform duration-300 ease-in-out bg-gray-100 dark:bg-gray-900`}
 
       >
@@ -98,9 +96,9 @@ const Sidebar = ({ sidebar, setSidebar }) => {
         </div>
 
         {/* Sign Out */}
-        <div className='w-full  border-gray-200  p-4 px-7 flex items-center justify-between mt-[-2rem] '>
+        <div className='w-full  border-gray-200  p-4 px-7 flex items-center justify-between '>
           <div
-            onClick={openUserProfile} // ✅ fixed
+            onClick={() => openUserProfile()} // ✅ fixed
             className='flex gap-2 items-center cursor-pointer'
           >
             <img
@@ -118,7 +116,7 @@ const Sidebar = ({ sidebar, setSidebar }) => {
 
           {/* ✅ Proper SignOutButton usage */}
           <SignOutButton>
-            <CiLogout className="cursor-pointer text-white" />
+            <button aria-label="Sign out"><CiLogout className="cursor-pointer text-white" /></button>
           </SignOutButton>
         </div>
       </div>

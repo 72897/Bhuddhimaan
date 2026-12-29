@@ -1,6 +1,5 @@
 import React from 'react'
 import { useNavigate } from 'react-router-dom'
-import { assets } from '../assets/assets'
 import { HiArrowRight } from 'react-icons/hi'
 import { useClerk, UserButton, useUser } from '@clerk/clerk-react'
 import { Button } from './ui/button'
@@ -19,7 +18,7 @@ const Navbar = () => {
         user ? (
           <UserButton className="w-30 h-30" />
         ) : (
-          <Button onClick={openSignIn} className='btn-primary max-sm:w-full'>Get started <HiArrowRight className='w-4 h-4' /></Button>
+          <Button onClick={() => openSignIn()} className='btn-primary max-sm:w-full'>Get started <HiArrowRight className='w-4 h-4' /></Button>
 
         )
       }

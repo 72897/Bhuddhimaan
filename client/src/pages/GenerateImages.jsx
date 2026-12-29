@@ -1,11 +1,9 @@
 import React from "react"
 import { Image as ImageIcon, Sparkles } from "lucide-react"
 import axios from "axios"
+import { getErrorMessage } from "../lib/api";
 import { useAuth } from "@clerk/clerk-react"
 import toast from "react-hot-toast"
-import gradientBackground from '../assets/pattern.png';
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
 
 const GenerateImages = () => {
   const styles = [
@@ -20,6 +18,7 @@ const GenerateImages = () => {
   const [selectedStyle, setSelectedStyle] = React.useState(styles[0])
   const [input, setInput] = React.useState("")
   const [generatedImage, setGeneratedImage] = React.useState(null)
+  const [isPublic, setIsPublic] = React.useState(false)
   const [publish, setPublish] = React.useState(false)
   const [loading, setLoading] = React.useState(false)
 
@@ -45,12 +44,13 @@ const GenerateImages = () => {
       )
 
       if (data.success) {
-        setGeneratedImage(data.content) // assuming backend returns image URL in data.content
+        setGeneratedImage(data.content)
+        setIsPublic(publish)
       } else {
-        toast.error(data.message || "Something went wrong")
+        toast.error(data.error || "Something went wrong")
       }
     } catch (error) {
-      toast.error(error.message || "Request failed")
+      toast.error(getErrorMessage(error))
     } finally {
       setLoading(false)
     }
@@ -160,7 +160,7 @@ const GenerateImages = () => {
               className="rounded-lg border shadow-sm max-h-[400px] object-contain"
             />
             <p className="text-gray-500 text-xs">
-              {publish ? "🔓 This image is Public" : "🔒 This image is Private"}
+              {isPublic ? "🔓 This image is Public" : "🔒 This image is Private"}
             </p>
           </div>
         )}

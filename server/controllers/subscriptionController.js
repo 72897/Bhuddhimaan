@@ -1,14 +1,14 @@
 import { sendEmail } from "../utils/mailer.js";
-import { getSql } from "../configs/db.js";
+import { getSql, ensureDb } from "../configs/db.js";
 
 export const subscribeUser = async (req, res) => {
   try {
-    const { email } = req.body;
+    const email = String(req.body?.email || "").trim().toLowerCase();
 
-    if (!email)
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))
       return res.status(400).json({
         success: false,
-        error: "Email required",
+        error: "Enter a valid email",
       });
 
     const sql = getSql();
@@ -19,11 +19,16 @@ export const subscribeUser = async (req, res) => {
       });
     }
 
-    await sql`
+    await ensureDb();
+    const added = await sql`
       INSERT INTO subscribers (email)
       VALUES (${email})
       ON CONFLICT (email) DO NOTHING
+      RETURNING id
     `;
+
+    // Already subscribed: do not send the welcome email again
+    if (!added.length) return res.json({ success: true });
 
     // Send welcome email
 await sendEmail({
@@ -80,7 +85,7 @@ await sendEmail({
                 <table cellpadding="0" cellspacing="0" border="0" align="center">
                   <tr>
                     <td align="center" bgcolor="#4f46e5" style="border-radius:6px;">
-                      <a href="https://yourwebsite.com"
+                      <a href="${process.env.CLIENT_URL || "https://github.com/72897/Bhuddhimaan"}"
                          target="_blank"
                          style="display:inline-block; padding:14px 32px; font-size:16px; color:#ffffff; text-decoration:none; font-weight:bold;">
                         Explore Now →
@@ -121,6 +126,6 @@ await sendEmail({
     res.json({ success: true });
   } catch (error) {
     console.error("Subscription error:", error);
-    res.status(500).json({ success: false });
+    res.status(500).json({ success: false, error: "Subscription failed. Please try again." });
   }
 };

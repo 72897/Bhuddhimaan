@@ -1,10 +1,9 @@
 import React, { useState } from "react"
 import { Scissors, Upload, Loader2 } from "lucide-react"
 import axios from "axios"
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast"
 import { useAuth } from "@clerk/clerk-react"
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
 
 const RemoveObject = () => {
   const [image, setImage] = useState(null)
@@ -21,6 +20,7 @@ const RemoveObject = () => {
     if (file) {
       setImage(file)
       setPreviewImage(URL.createObjectURL(file))
+      setProcessedImage(null)
     }
   }
 
@@ -45,10 +45,10 @@ const RemoveObject = () => {
       if (data.success) {
         setProcessedImage(data.content) // backend returns image URL
       } else {
-        toast.error(data.message || "Something went wrong")
+        toast.error(data.error || "Something went wrong")
       }
     } catch (error) {
-      toast.error(error.message || "Request failed")
+      toast.error(getErrorMessage(error))
     }
     setLoading(false)
   }
@@ -67,12 +67,12 @@ const RemoveObject = () => {
           <label className="block cursor-pointer mt-4">
             <input
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               onChange={handleFileChange}
               className="hidden"
             />
             <div className="w-full p-4 border-2 border-dashed border-gray-300 rounded-xl bg-gray-50 text-center hover:border-orange-400 hover:bg-orange-50 transition">
-              {image ? `📎 ${image.name}` : "Drag & Drop or Click to Upload"}
+              {image ? `📎 ${image.name}` : "Click to Upload"}
             </div>
           </label>
 

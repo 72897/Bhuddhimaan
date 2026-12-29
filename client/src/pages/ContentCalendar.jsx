@@ -14,6 +14,7 @@ import {
   Sparkles
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
+import { toDateString } from '../lib/api'
 
 const ContentCalendar = () => {
   // Calendar state
@@ -159,7 +160,7 @@ const ContentCalendar = () => {
     if (dateStr) {
       setFormDate(dateStr)
     } else {
-      const todayStr = new Date().toISOString().split('T')[0]
+      const todayStr = toDateString()
       setFormDate(todayStr)
     }
     setIsAddOpen(true)
@@ -179,13 +180,13 @@ const ContentCalendar = () => {
     switch (channel) {
       case 'linkedin':
         return {
-          bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100 text-blue-850 dark:bg-blue-950/30 dark:border-blue-500/20 dark:text-blue-300 font-semibold shadow-xs',
-          badge: 'bg-blue-650 text-white',
+          bg: 'bg-blue-50 border-blue-200 hover:bg-blue-100 text-blue-800 dark:bg-blue-950/30 dark:border-blue-500/20 dark:text-blue-300 font-semibold shadow-xs',
+          badge: 'bg-blue-600 text-white',
           Icon: Linkedin
         }
       case 'twitter':
         return {
-          bg: 'bg-gray-50 border-gray-300 hover:bg-gray-150 text-gray-800 dark:bg-gray-850/60 dark:hover:bg-gray-750/60 dark:border-gray-700/30 dark:text-gray-200 font-semibold shadow-xs',
+          bg: 'bg-gray-50 border-gray-300 hover:bg-gray-100 text-gray-800 dark:bg-gray-800/60 dark:hover:bg-gray-700/60 dark:border-gray-700/30 dark:text-gray-200 font-semibold shadow-xs',
           badge: 'bg-black text-white dark:bg-white dark:text-black',
           Icon: Twitter
         }
@@ -197,8 +198,8 @@ const ContentCalendar = () => {
         }
       default:
         return {
-          bg: 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800 dark:bg-slate-900/40 dark:border-slate-700/30 dark:text-slate-350 font-semibold',
-          badge: 'bg-slate-650 text-white',
+          bg: 'bg-slate-50 border-slate-200 hover:bg-slate-100 text-slate-800 dark:bg-slate-900/40 dark:border-slate-700/30 dark:text-slate-300 font-semibold',
+          badge: 'bg-slate-600 text-white',
           Icon: Calendar
         }
     }
@@ -241,7 +242,7 @@ const ContentCalendar = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <div className="flex bg-white dark:bg-slate-800 border border-gray-250 dark:border-slate-700 p-1 rounded-lg items-center shadow-xs">
+          <div className="flex bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-1 rounded-lg items-center shadow-xs">
             <button 
               onClick={prevMonth}
               className="p-1.5 hover:bg-gray-100 dark:hover:bg-slate-700 rounded-md text-gray-500 dark:text-slate-300 transition-colors cursor-pointer"
@@ -261,7 +262,7 @@ const ContentCalendar = () => {
 
           <button 
             onClick={() => openAddModal()}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-blue-450 text-white font-bold py-2 px-4 rounded-lg shadow-xs hover:opacity-95 transition cursor-pointer text-xs"
+            className="flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2 px-4 rounded-lg shadow-xs hover:opacity-95 transition cursor-pointer text-xs"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Schedule Post</span>
@@ -270,7 +271,7 @@ const ContentCalendar = () => {
       </div>
 
       {/* Main Calendar Grid */}
-      <div className="max-w-7xl mx-auto w-full bg-white dark:bg-slate-900 rounded-xl border border-gray-250 dark:border-slate-800 overflow-hidden shadow-sm mb-8">
+      <div className="max-w-7xl mx-auto w-full bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 overflow-hidden shadow-sm mb-8">
         {/* Weekday Titles */}
         <div className="grid grid-cols-7 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/80">
           {weekdays.map((w, idx) => (
@@ -307,7 +308,7 @@ const ContentCalendar = () => {
                 key={cell.dateStr}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleDrop(e, cell.dateStr)}
-                className={`group relative p-2 border-r border-b border-gray-150 dark:border-slate-900/80 hover:bg-gray-50/50 dark:hover:bg-slate-900/20 transition-all flex flex-col justify-between ${
+                className={`group relative p-2 border-r border-b border-gray-100 dark:border-slate-900/80 hover:bg-gray-50/50 dark:hover:bg-slate-900/20 transition-all flex flex-col justify-between ${
                   isToday ? 'bg-blue-50/25 dark:bg-slate-900/10 shadow-[inset_0_0_6px_rgba(59,130,246,0.08)]' : ''
                 }`}
               >
@@ -316,7 +317,7 @@ const ContentCalendar = () => {
                   <span className={`text-[10px] font-extrabold ${
                     isToday 
                       ? 'w-5 h-5 flex items-center justify-center bg-blue-600 text-white rounded-full' 
-                      : 'text-gray-455 dark:text-slate-400'
+                      : 'text-gray-400 dark:text-slate-400'
                   }`}>
                     {cell.dayNum}
                   </span>

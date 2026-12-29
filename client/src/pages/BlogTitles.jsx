@@ -4,8 +4,7 @@ import toast from 'react-hot-toast'
 import Markdown from 'react-markdown'
 import { useAuth } from '@clerk/clerk-react'
 import axios from 'axios'
-
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL
+import { getErrorMessage } from '../lib/api'
 
 const BlogTitles = () => {
   const blogCategories = [
@@ -21,7 +20,6 @@ const BlogTitles = () => {
 
   const [selectedCategory, setSelectedCategory] = React.useState(blogCategories[0])
   const [input, setInput] = React.useState('')
-  const [generatedTitles, setGeneratedTitles] = React.useState([])
   const [loading, setLoading] = React.useState(false)
   const [content, setContent] = React.useState('')
 
@@ -36,7 +34,7 @@ const BlogTitles = () => {
 
     try {
       setLoading(true)
-      const prompt = `Generate a blog title for the keyword ${input} in the category of ${selectedCategory.name}.`
+      const prompt = `Generate blog titles for the keyword ${input} in the category of ${selectedCategory.name}.`
 
       const { data } = await axios.post(
         '/api/ai/generate-blog-title',
@@ -49,10 +47,10 @@ const BlogTitles = () => {
       if (data.success) {
         setContent(data.content)
       } else {
-        toast.error(data.message || 'Something went wrong')
+        toast.error(data.error || 'Something went wrong')
       }
     } catch (error) {
-      toast.error(error.message || 'Request failed')
+      toast.error(getErrorMessage(error))
     } finally {
       setLoading(false)
     }
@@ -115,7 +113,7 @@ const BlogTitles = () => {
               Generating...
             </span>
           ) : (
-            'Generate title'
+            'Generate titles'
           )}
         </button>
       </form>
@@ -132,11 +130,11 @@ const BlogTitles = () => {
           <div className="flex-1 flex flex-col items-center justify-center text-gray-500">
             <Hash className="w-9 h-9 mb-2 text-gray-400" />
             <p className="text-center text-sm">
-              Enter a topic and click <strong>“Generate title”</strong> to get started.
+              Enter a topic and click <strong>“Generate titles”</strong> to get started.
             </p>
           </div>
         ) : (
-          <div className="mt-3 h-full overflow-y-scroll text-sm text-slate-900 reset-tw">
+          <div className="mt-3 h-full overflow-y-scroll text-sm text-slate-200 reset-tw">
             <Markdown>{content}</Markdown>
           </div>
         )}

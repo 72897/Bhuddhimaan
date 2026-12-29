@@ -1,9 +1,10 @@
 import React, { useState, useRef } from "react";
 import axios from "axios";
+import { getErrorMessage } from "../lib/api";
 import toast from "react-hot-toast";
 import { useAuth } from "@clerk/clerk-react";
-import { Sparkles, BarChart3, Upload, Download, Table, MessageSquare, Send, Loader2 } from "lucide-react";
-import html2canvas from "html2canvas";
+import { BarChart3, Download, Table, MessageSquare, Send, Loader2 } from "lucide-react";
+import html2canvas from "html2canvas-pro";
 
 import {
   BarChart,
@@ -23,7 +24,7 @@ import {
   Cell,
 } from "recharts";
 
-axios.defaults.baseURL = import.meta.env.VITE_BASE_URL;
+const TOP_N = 10;
 
 const ExcelChartBot = () => {
   const { getToken } = useAuth();
@@ -41,7 +42,6 @@ const ExcelChartBot = () => {
   // Chat & Chart Configuration
   const [chats, setChats] = useState([]);
   const [currentChartConfig, setCurrentChartConfig] = useState(null);
-  const [topN, setTopN] = useState(10);
   const [selectedChartType, setSelectedChartType] = useState("bar");
 
   const COLORS = ["#4f46e5", "#10b981", "#f59e0b", "#ef4444", "#8b5cf6", "#ec4899", "#3b82f6"];
@@ -99,7 +99,6 @@ const ExcelChartBot = () => {
             question: userMsg,
             columns: columns,
             sample: sampleData,
-            data: rawData,
           },
           {
             headers: {
@@ -137,8 +136,9 @@ const ExcelChartBot = () => {
       }
     } catch (error) {
       console.error(error);
-      toast.error("Network or parsing error occurred.");
-      setChats([...newChats, { sender: "bot", text: "Something went wrong. Please check your database connection or API key configurations." }]);
+      const message = getErrorMessage(error);
+      toast.error(message);
+      setChats([...newChats, { sender: "bot", text: message }]);
     } finally {
       setLoading(false);
     }
@@ -146,7 +146,13 @@ const ExcelChartBot = () => {
 
   const downloadChart = async () => {
     if (!chartRef.current) return;
-    const canvas = await html2canvas(chartRef.current);
+    let canvas;
+    try {
+      canvas = await html2canvas(chartRef.current);
+    } catch (error) {
+      console.error(error);
+      return toast.error("Could not export the chart.");
+    }
     const link = document.createElement("a");
     link.download = "chart.png";
     link.href = canvas.toDataURL();
@@ -158,50 +164,55 @@ const ExcelChartBot = () => {
     if (!currentChartConfig || rawData.length === 0) return [];
     const { xAxis, yAxis, aggregation } = currentChartConfig;
     
-    // Safety check
-    if (!rawData[0]?.hasOwnProperty(xAxis) || !rawData[0]?.hasOwnProperty(yAxis)) {
-      return [];
-    }
-
     // Grouping & Aggregation
-    const groups = {};
+    const groups = new Map();
     rawData.forEach((row) => {
-      const xVal = row[xAxis];
-      const yVal = Number(row[yAxis]) || 0;
-      if (!groups[xVal]) {
-        groups[xVal] = { count: 0, sum: 0 };
-      }
-      groups[xVal].sum += yVal;
-      groups[xVal].count += 1;
+      if (row[xAxis] == null) return;
+      const xVal = String(row[xAxis]);
+      const hasValue = row[yAxis] != null && row[yAxis] !== "";
+      if (!hasValue) return;
+      const yVal = Number(String(row[yAxis]).replace(/[^\d.eE+-]/g, "")) || 0;
+      const group = groups.get(xVal) || { count: 0, sum: 0 };
+      group.sum += yVal;
+      group.count += 1;
+      groups.set(xVal, group);
     });
 
-    const result = Object.keys(groups).map((key) => {
-      let val = groups[key].sum;
+    const result = [...groups].map(([key, group]) => {
+      let val = group.sum;
       if (aggregation === "avg") {
-        val = groups[key].sum / groups[key].count;
+        val = group.sum / group.count;
       } else if (aggregation === "count") {
-        val = groups[key].count;
+        val = group.count;
       }
       return {
-        [xAxis]: key,
-        [yAxis]: Number(val.toFixed(2)),
+        label: key,
+        value: Number(val.toFixed(2)),
       };
     });
 
-    return result.sort((a, b) => b[yAxis] - a[yAxis]).slice(0, topN);
+    // Lines and areas show a progression, so they keep the sheet's order
+    if (selectedChartType === "line" || selectedChartType === "area") return result;
+    return result.sort((a, b) => b.value - a.value).slice(0, TOP_N);
   };
 
   const renderActiveChart = () => {
     const data = getProcessedData();
-    if (data.length === 0 || !currentChartConfig) return null;
-    const { xAxis, yAxis, title } = currentChartConfig;
+    if (data.length === 0) {
+      return (
+        <div className="flex-1 bg-slate-900 rounded-xl border border-slate-700 flex items-center justify-center p-8 text-xs text-slate-400">
+          These columns have no values to plot. Try asking about other columns.
+        </div>
+      );
+    }
+    const { yAxis, title } = currentChartConfig;
 
     return (
       <div ref={chartRef} className="w-full h-full bg-slate-900 p-6 rounded-xl border border-slate-700 shadow flex flex-col justify-between text-slate-100">
         <div className="flex justify-between items-center mb-6">
           <div>
             <h2 className="text-base font-bold text-white">{title}</h2>
-            <span className="text-[10px] text-slate-400 font-medium">Top {topN} records • {selectedChartType.toUpperCase()} Chart</span>
+            <span className="text-[10px] text-slate-400 font-medium">{data.length} {data.length === 1 ? "record" : "records"} • {selectedChartType.toUpperCase()} Chart</span>
           </div>
           <button
             onClick={downloadChart}
@@ -212,38 +223,38 @@ const ExcelChartBot = () => {
           </button>
         </div>
 
-        <div className="flex-1 w-full min-h-[300px]">
+        <div className="w-full h-[320px]">
           <ResponsiveContainer width="100%" height="100%">
             {selectedChartType === "bar" && (
               <BarChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey={xAxis} tick={{ fontSize: 9, fill: "#94a3b8" }} />
+                <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <YAxis tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155" }} />
                 <Legend />
-                <Bar dataKey={yAxis} fill="#3b82f6" radius={[4, 4, 0, 0]} />
+                <Bar dataKey="value" name={yAxis} fill="#3b82f6" radius={[4, 4, 0, 0]} />
               </BarChart>
             )}
 
             {selectedChartType === "line" && (
               <LineChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey={xAxis} tick={{ fontSize: 9, fill: "#94a3b8" }} />
+                <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <YAxis tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155" }} />
                 <Legend />
-                <Line type="monotone" dataKey={yAxis} stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="value" name={yAxis} stroke="#3b82f6" strokeWidth={2} dot={{ r: 3 }} />
               </LineChart>
             )}
 
             {selectedChartType === "area" && (
               <AreaChart data={data}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" />
-                <XAxis dataKey={xAxis} tick={{ fontSize: 9, fill: "#94a3b8" }} />
+                <XAxis dataKey="label" tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <YAxis tick={{ fontSize: 9, fill: "#94a3b8" }} />
                 <Tooltip contentStyle={{ backgroundColor: "#0f172a", border: "1px solid #334155" }} />
                 <Legend />
-                <Area type="monotone" dataKey={yAxis} stroke="#3b82f6" fill="#1e3a8a" fillOpacity={0.4} />
+                <Area type="monotone" dataKey="value" name={yAxis} stroke="#3b82f6" fill="#1e3a8a" fillOpacity={0.4} />
               </AreaChart>
             )}
 
@@ -253,8 +264,8 @@ const ExcelChartBot = () => {
                 <Legend />
                 <Pie
                   data={data}
-                  dataKey={yAxis}
-                  nameKey={xAxis}
+                  dataKey="value"
+                  nameKey="label"
                   outerRadius={80}
                   fill="#3b82f6"
                 >
@@ -318,7 +329,7 @@ const ExcelChartBot = () => {
             </div>
           ) : (
             <div className="flex-1 min-h-[400px] bg-slate-900 rounded-xl border border-slate-700 shadow flex flex-col items-center justify-center text-center p-8 text-slate-100">
-              <BarChart3 className="w-12 h-12 text-slate-655 mb-3" />
+              <BarChart3 className="w-12 h-12 text-slate-600 mb-3" />
               <h3 className="text-sm font-bold text-white mb-1">No active visualization</h3>
               <p className="text-xs text-slate-400 max-w-sm">
                 Upload your spreadsheet above, then submit queries inside the Analyst Assistant panel to generate interactive charts.
@@ -343,7 +354,7 @@ const ExcelChartBot = () => {
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="bg-transparent divide-y divide-gray-150 text-gray-800">
+                  <tbody className="bg-transparent divide-y divide-gray-100 text-gray-800">
                     {rawData.slice(0, 10).map((row, idx) => (
                       <tr key={idx} className="hover:bg-gray-50/50">
                         {columns.map((col) => (
@@ -372,7 +383,7 @@ const ExcelChartBot = () => {
           <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3.5 scrollbar-hide">
             {chats.length === 0 ? (
               <div className="h-full flex flex-col items-center justify-center text-center text-[10px] text-slate-400 gap-1.5 p-4">
-                <MessageSquare className="w-8 h-8 text-slate-650" />
+                <MessageSquare className="w-8 h-8 text-slate-600" />
                 <p>Submit analytical questions like:</p>
                 <p className="italic bg-slate-950/40 p-2 rounded border border-slate-800 font-mono w-full">
                   "Show total sales by category as a bar chart"
@@ -392,8 +403,8 @@ const ExcelChartBot = () => {
                   <div
                     className={`px-3 py-2 rounded-xl text-xs ${
                       msg.sender === "user"
-                        ? "bg-blue-650 text-white rounded-tr-none"
-                        : "bg-slate-800 border border-slate-750 text-slate-200 rounded-tl-none"
+                        ? "bg-blue-600 text-white rounded-tr-none"
+                        : "bg-slate-800 border border-slate-700 text-slate-200 rounded-tl-none"
                     }`}
                   >
                     {msg.text}
@@ -430,7 +441,7 @@ const ExcelChartBot = () => {
             <input
               type="text"
               disabled={loading}
-              placeholder={rawData.length === 0 ? "Upload sheet first..." : "Ask a question..."}
+              placeholder={!file ? "Upload sheet first..." : "Ask a question..."}
               value={question}
               onChange={(e) => setQuestion(e.target.value)}
               className="flex-1 px-3 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs focus:outline-none focus:border-blue-500 text-white disabled:opacity-50"
@@ -438,7 +449,7 @@ const ExcelChartBot = () => {
             <button
               type="submit"
               disabled={loading}
-              className="p-2.5 bg-blue-650 hover:bg-blue-600 text-white rounded-lg shadow cursor-pointer transition disabled:opacity-50"
+              className="p-2.5 bg-blue-600 hover:bg-blue-600 text-white rounded-lg shadow cursor-pointer transition disabled:opacity-50"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send size={14} />}
             </button>

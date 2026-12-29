@@ -1,5 +1,4 @@
-import React from 'react'
-import { Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes } from 'react-router-dom'
 import Home from './pages/Home'
 import Layout from './pages/Layout'
 import Dashboard from './pages/Dashboard'
@@ -11,7 +10,6 @@ import RemoveObject from './pages/RemoveObject'
 import ReviewResume from './pages/ReviewResume'
 import Community from './pages/Community'
 import { Toaster } from 'react-hot-toast'
-import { useAuth } from '@clerk/clerk-react'
 import GenerateExcelChart from './pages/GenerateExcelChart'
 
 // ✅ Import Mona Sans from @fontsource
@@ -41,6 +39,7 @@ const App = () => {
           <Route path='brand-hub' element={<BrandHub />} />
           <Route path='content-calendar' element={<ContentCalendar />} />
         </Route>
+        <Route path='*' element={<Navigate to='/' replace />} />
       </Routes>
     </div>
   )

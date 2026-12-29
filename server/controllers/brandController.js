@@ -3,14 +3,11 @@ import getSql from "../configs/db.js";
 // Get user's brand profile
 export const getBrandProfile = async (req, res) => {
   try {
-    const { userId } = req.auth || {};
-    if (!userId) {
-      return res.status(401).json({ success: false, error: "Unauthenticated" });
-    }
+    const { userId } = req;
 
     const sql = getSql();
     if (!sql) {
-      return res.json({ success: false, message: "Database not available" });
+      return res.status(503).json({ success: false, error: "Database not available" });
     }
 
     const profile = await sql`
@@ -32,10 +29,7 @@ export const getBrandProfile = async (req, res) => {
 // Save or update user's brand profile
 export const saveBrandProfile = async (req, res) => {
   try {
-    const { userId } = req.auth || {};
-    if (!userId) {
-      return res.status(401).json({ success: false, error: "Unauthenticated" });
-    }
+    const { userId } = req;
 
     const {
       brand_name,
@@ -45,7 +39,7 @@ export const saveBrandProfile = async (req, res) => {
       primary_color = "#3b82f6",
       secondary_color = "#1d4ed8",
       logo_url = ""
-    } = req.body;
+    } = req.body || {};
 
     if (!brand_name) {
       return res.status(400).json({ success: false, error: "Brand name required" });
