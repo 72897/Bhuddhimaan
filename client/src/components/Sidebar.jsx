@@ -16,6 +16,7 @@ import {
   HiCalendar
 } from 'react-icons/hi';
 import { CiEraser, CiLogout } from 'react-icons/ci';
+import UsageCard from './UsageCard';
 import profileImg from '../assets/profile_img_1.png';
 
 const navItems = [
@@ -57,6 +58,8 @@ const Sidebar = ({ sidebar, setSidebar }) => {
               {userName}
             </h1>
           </div>
+
+          <UsageCard onNavigate={() => setSidebar(false)} />
 
           {/* Navigation Items */}
           <nav className="space-y-1">

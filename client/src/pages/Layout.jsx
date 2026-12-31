@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { HiMenu, HiX } from 'react-icons/hi'
 import Sidebar from '../components/Sidebar'
+import LimitDialog from '../components/LimitDialog'
 import { SignIn, useUser } from '@clerk/clerk-react'
 import logo from '../assets/logo1.png'
 
@@ -47,6 +48,7 @@ const Layout = () => {
         </div>
         <Sidebar sidebar={sidebar} setSidebar={setSidebar} />
       </div>
+      <LimitDialog />
     </div>
   ) : (
     <div className='flex items-center justify-center h-screen '>

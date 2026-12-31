@@ -46,6 +46,21 @@ const initDb = async (connection) => {
       )
     `;
     
+    // Dates and times are kept as text: they are the user's local calendar values
+    await connection`
+      CREATE TABLE IF NOT EXISTS scheduled_posts (
+        id SERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        import_key VARCHAR(100),
+        post_date VARCHAR(10) NOT NULL,
+        post_time VARCHAR(5) NOT NULL,
+        channel VARCHAR(20) NOT NULL,
+        content TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (user_id, import_key)
+      )
+    `;
+
     console.log("✅ Database tables initialized successfully");
     return true;
   } catch (error) {

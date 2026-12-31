@@ -2,6 +2,7 @@ import React from "react";
 import Markdown from "react-markdown";
 import { Button } from "./ui/button";
 import CreationImage from "./CreationImage";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
 
 const formatContent = (content) => {
   try {
@@ -11,8 +12,17 @@ const formatContent = (content) => {
   }
 };
 
-const CreationItem = ({ item }) => {
+const CreationItem = ({ item, onDelete, onPublish }) => {
   const [expanded, setExpanded] = React.useState(false);
+  const [confirming, setConfirming] = React.useState(false);
+  const [busy, setBusy] = React.useState(false);
+
+  const run = async (action) => {
+    setBusy(true);
+    await action();
+    setBusy(false);
+    setConfirming(false);
+  };
 
   const isJson = /^\s*\{/.test(item.content || "");
 
@@ -23,8 +33,8 @@ const CreationItem = ({ item }) => {
         rounded-lg cursor-pointer  border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:bg-input/30 dark:border-input dark:hover:bg-input/50"
     >
       <div className="flex justify-between items-center gap-4">
-        <div>
-          <h2 className="font-semibold text-white">{item.prompt}</h2>
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold break-words text-white">{item.prompt}</h2>
           <p className="text-white text-xs">
             {item.type} -{" "}
             {item.created_at
@@ -32,9 +42,57 @@ const CreationItem = ({ item }) => {
               : "N/A"}
           </p>
         </div>
-        <Button className=" hover:text-accent-foreground dark:hover:bg-white-900 bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60">
+        <div className="flex shrink-0 items-center gap-2">
+        <Button className="max-sm:hidden hover:text-accent-foreground dark:hover:bg-white-900 bg-destructive text-white shadow-xs hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:focus-visible:ring-destructive/40 dark:bg-destructive/60">
           {item.type}
         </Button>
+          <div className="flex items-center gap-1 text-white" onClick={(e) => e.stopPropagation()}>
+            {confirming ? (
+              <>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => run(() => onDelete(item))}
+                  className="cursor-pointer rounded-md bg-red-600 px-3 py-1.5 text-xs font-semibold hover:bg-red-700 disabled:opacity-50"
+                >
+                  {busy ? "Deleting…" : "Delete forever"}
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setConfirming(false)}
+                  className="cursor-pointer rounded-md px-2 py-1.5 text-xs hover:bg-white/10"
+                >
+                  Cancel
+                </button>
+              </>
+            ) : (
+              <>
+                {item.type === "image" && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => run(() => onPublish(item))}
+                    aria-label={item.publish ? "Remove from community" : "Share to community"}
+                    title={item.publish ? "Shared: click to remove from community" : "Private: click to share to community"}
+                    className="cursor-pointer rounded-md p-2 hover:bg-white/10 disabled:opacity-50"
+                  >
+                    {item.publish ? <Eye className="h-4 w-4 text-green-400" /> : <EyeOff className="h-4 w-4" />}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setConfirming(true)}
+                  aria-label="Delete creation"
+                  title="Delete"
+                  className="cursor-pointer rounded-md p-2 hover:bg-white/10"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
       {expanded && (

@@ -6,6 +6,7 @@ import subscriptionRoutes from './routes/subscription.routes.js';
 import aiRouter from './routes/aiRoutes.js';
 import userRouter from './routes/userRoutes.js';
 import brandRouter from './routes/brandRoutes.js';
+import calendarRouter from './routes/calendarRoutes.js';
 
 const app = express();
 
@@ -28,6 +29,7 @@ if (hasClerkKeys) {
 app.use('/api/ai', aiRouter);
 app.use('/api/user', userRouter);
 app.use('/api/brand', brandRouter);
+app.use('/api/calendar', calendarRouter);
 app.use('/api', subscriptionRoutes);
 
 app.use((req, res) => {

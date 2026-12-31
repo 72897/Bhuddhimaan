@@ -108,34 +108,22 @@ const WriteArticle = () => {
   }
 
   // Schedule Post to Calendar
-  const handleSchedulePost = (channel, postContent) => {
+  const handleSchedulePost = async (channel, postContent) => {
     if (!scheduleDate || !scheduleTime) {
       toast.error('Please select both date and time.')
       return
     }
 
-    // Retrieve current scheduled posts
-    const saved = localStorage.getItem('buddhimaan_scheduled_posts')
-    let currentPosts = []
-    if (saved) {
-      try {
-        currentPosts = JSON.parse(saved)
-      } catch (e) {
-        console.error(e)
-      }
+    try {
+      await axios.post(
+        '/api/calendar',
+        { date: scheduleDate, time: scheduleTime, channel, content: postContent },
+        { headers: { Authorization: `Bearer ${await getToken()}` } }
+      )
+      toast.success(`Successfully scheduled to ${scheduleDate} at ${scheduleTime}!`)
+    } catch (error) {
+      toast.error(getErrorMessage(error))
     }
-
-    const newPost = {
-      id: `post-${Date.now()}-${channel}`,
-      date: scheduleDate,
-      time: scheduleTime,
-      channel: channel,
-      content: postContent
-    }
-
-    currentPosts.push(newPost)
-    localStorage.setItem('buddhimaan_scheduled_posts', JSON.stringify(currentPosts))
-    toast.success(`Successfully scheduled to ${scheduleDate} at ${scheduleTime}!`)
   }
 
   return (

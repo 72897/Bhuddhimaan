@@ -18,6 +18,7 @@ import '@fontsource/mona-sans/700.css'
 import GenerateWebsite from './pages/GenerateWebsite'
 import BrandHub from './pages/BrandHub'
 import ContentCalendar from './pages/ContentCalendar'
+import Upgrade from './pages/Upgrade'
 
 const App = () => {
   return (
@@ -38,6 +39,7 @@ const App = () => {
           <Route path='generate-excel-chart' element={<GenerateExcelChart />} />
           <Route path='brand-hub' element={<BrandHub />} />
           <Route path='content-calendar' element={<ContentCalendar />} />
+          <Route path='upgrade' element={<Upgrade />} />
         </Route>
         <Route path='*' element={<Navigate to='/' replace />} />
       </Routes>

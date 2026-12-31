@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { HiSparkles } from "react-icons/hi";
 import { FaGem } from "react-icons/fa";
 import CreationItem from "../components/CreationItem";
@@ -7,36 +7,90 @@ import { getErrorMessage } from "../lib/api";
 import { Protect, useAuth } from "@clerk/clerk-react";
 import toast from "react-hot-toast";
 
+const PAGE_SIZE = 20;
+
 const Dashboard = () => {
   const [creations, setCreations] = useState([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [matches, setMatches] = useState(0);
+  const [types, setTypes] = useState([]);
+  const [type, setType] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const latestRequest = useRef(0);
   const { getToken } = useAuth();
 
-  const getDashboardData = useCallback(async () => {
+  // Loads from the given offset; 0 replaces the list, anything else adds to it
+  const loadCreations = useCallback(async (offset) => {
+    const request = ++latestRequest.current;
     try {
       const token = await getToken();
       const { data } = await axios.get("/api/user/get-user-creations", {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+        params: { limit: PAGE_SIZE, offset, type, search },
+        headers: { Authorization: `Bearer ${token}` },
       });
+      if (request !== latestRequest.current) return; // a newer search has started
 
-      if (data.success) {
-        setCreations(data.creations);
-        setTotal(data.total);
-      } else {
-        toast.error(data.error || "Failed to fetch dashboard data");
-      }
+      setCreations((current) => {
+        if (offset === 0) return data.creations;
+        const known = new Set(current.map((item) => item.id));
+        return [...current, ...data.creations.filter((item) => !known.has(item.id))];
+      });
+      setTotal(data.total);
+      setMatches(data.matches);
+      setTypes(data.types);
+    } catch (error) {
+      if (request === latestRequest.current) toast.error(getErrorMessage(error));
+    }
+    if (request === latestRequest.current) {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }, [getToken, type, search]);
+
+  useEffect(() => {
+    loadCreations(0);
+  }, [loadCreations]);
+
+  // Wait for a pause in typing before searching
+  useEffect(() => {
+    const timer = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const deleteCreation = async (item) => {
+    try {
+      const token = await getToken();
+      await axios.delete(`/api/user/creations/${item.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setCreations((current) => current.filter((other) => other.id !== item.id));
+      setTotal((count) => count - 1);
+      setMatches((count) => count - 1);
+      toast.success("Creation deleted");
     } catch (error) {
       toast.error(getErrorMessage(error));
     }
-    setLoading(false);
-  }, [getToken]);
+  };
 
-  useEffect(() => {
-    getDashboardData();
-  }, [getDashboardData]);
+  const togglePublish = async (item) => {
+    try {
+      const token = await getToken();
+      const { data } = await axios.patch(
+        `/api/user/creations/${item.id}`,
+        { publish: !item.publish },
+        { headers: { Authorization: `Bearer ${token}` } }
+      );
+      setCreations((current) =>
+        current.map((other) => (other.id === item.id ? { ...other, publish: data.publish } : other))
+      );
+      toast.success(data.publish ? "Shared to community" : "Removed from community");
+    } catch (error) {
+      toast.error(getErrorMessage(error));
+    }
+  };
 
   return (
     <div className="h-full w-full overflow-y-auto p-6 bg-gray-100 dark:bg-gray-900 scroll-hidden">
@@ -84,13 +138,54 @@ const Dashboard = () => {
         <>
           {/* Recent Creations */}
           <div className="space-y-3">
-            <p className="mt-6 mb-4 text-white">Recent Creations</p>
-            {(creations || []).length > 0 ? (
-              (creations || []).map((item) => (
-                <CreationItem key={item.id} item={item} />
+            <p className="mt-6 mb-4 text-white">Your Creations</p>
+            <div className="flex max-w-5xl flex-wrap gap-3">
+              <input
+                type="search"
+                value={searchInput}
+                onChange={(e) => setSearchInput(e.target.value)}
+                placeholder="Search your creations"
+                aria-label="Search your creations"
+                className="min-w-52 flex-1 rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white placeholder-gray-400 outline-none focus:border-blue-500"
+              />
+              <select
+                value={type}
+                onChange={(e) => setType(e.target.value)}
+                aria-label="Filter by type"
+                className="rounded-lg border border-gray-600 bg-gray-800 px-3 py-2 text-sm text-white outline-none focus:border-blue-500"
+              >
+                <option value="">All types</option>
+                {types.map((name) => (
+                  <option key={name} value={name}>{name.replace(/[-_]/g, " ")}</option>
+                ))}
+              </select>
+            </div>
+            {creations.length > 0 ? (
+              creations.map((item) => (
+                <CreationItem
+                  key={item.id}
+                  item={item}
+                  onDelete={deleteCreation}
+                  onPublish={togglePublish}
+                />
               ))
             ) : (
-              <p className="text-white">No creations yet.</p>
+              <p className="text-white">
+                {type || search ? "No creations match your search." : "No creations yet."}
+              </p>
+            )}
+            {creations.length < matches && (
+              <button
+                type="button"
+                disabled={loadingMore}
+                onClick={() => {
+                  setLoadingMore(true);
+                  loadCreations(creations.length);
+                }}
+                className="cursor-pointer rounded-lg border border-gray-600 px-4 py-2 text-sm text-white hover:bg-gray-800 disabled:opacity-50"
+              >
+                {loadingMore ? "Loading…" : `Load more (${matches - creations.length} left)`}
+              </button>
             )}
           </div>
         </>

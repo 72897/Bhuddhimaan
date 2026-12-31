@@ -27,4 +27,17 @@ export const storeImage = async (buffer, mime = "image/png") => {
   }
 };
 
+// Removes an image stored by storeImage. Anything hosted elsewhere is left alone.
+export const deleteImage = async (url) => {
+  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
+  if (!hasCloudinary || !url?.startsWith(`https://res.cloudinary.com/${cloudName}/`)) return;
+  const publicId = url.match(/\/upload\/(?:v\d+\/)?(buddhimaan\/[^/.?]+)\.\w+$/)?.[1];
+  if (!publicId) return;
+  try {
+    await cloudinary.uploader.destroy(publicId, { invalidate: true });
+  } catch (error) {
+    console.error("Cloudinary delete failed:", error.message);
+  }
+};
+
 export default cloudinary;

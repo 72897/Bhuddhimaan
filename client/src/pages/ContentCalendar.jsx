@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react'
+import React, { useCallback, useState, useEffect } from 'react'
+import axios from 'axios'
+import { useAuth } from '@clerk/clerk-react'
 import { 
   Calendar, 
   Clock, 
@@ -14,7 +16,10 @@ import {
   Sparkles
 } from 'lucide-react'
 import { toast } from 'react-hot-toast'
-import { toDateString } from '../lib/api'
+import { getErrorMessage, toDateString } from '../lib/api'
+
+// Where older versions kept the posts
+const LEGACY_KEY = 'buddhimaan_scheduled_posts'
 
 const ContentCalendar = () => {
   // Calendar state
@@ -30,23 +35,55 @@ const ContentCalendar = () => {
   const [formChannel, setFormChannel] = useState('linkedin')
   const [formContent, setFormContent] = useState('')
 
-  // Load posts from localStorage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem('buddhimaan_scheduled_posts')
-    if (saved) {
-      try {
-        setPosts(JSON.parse(saved))
-      } catch (e) {
-        console.error('Failed to parse scheduled posts:', e)
-      }
-    }
-  }, [])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const { getToken } = useAuth()
 
-  // Helper to save posts
-  const savePosts = (updatedPosts) => {
-    setPosts(updatedPosts)
-    localStorage.setItem('buddhimaan_scheduled_posts', JSON.stringify(updatedPosts))
-  }
+  const request = useCallback(async (method, path = '', data) => {
+    const response = await axios({
+      method,
+      url: `/api/calendar${path}`,
+      data,
+      headers: { Authorization: `Bearer ${await getToken()}` },
+    })
+    return response.data
+  }, [getToken])
+
+  useEffect(() => {
+    let cancelled = false
+
+    // Moves posts saved in this browser into the account, once
+    const importLegacyPosts = async () => {
+      let saved
+      try {
+        saved = JSON.parse(localStorage.getItem(LEGACY_KEY))
+      } catch {
+        return
+      }
+      if (!Array.isArray(saved) || !saved.length) return
+      const { accepted } = await request('post', '/import', { posts: saved.slice(0, 200) })
+      const left = saved.filter((post) => !accepted.includes(post?.id))
+      if (left.length) localStorage.setItem(LEGACY_KEY, JSON.stringify(left))
+      else localStorage.removeItem(LEGACY_KEY)
+    }
+
+    const load = async () => {
+      try {
+        await importLegacyPosts()
+      } catch (error) {
+        console.error('Failed to import saved posts:', error) // kept in the browser for next time
+      }
+      try {
+        const data = await request('get')
+        if (!cancelled) setPosts(data.posts)
+      } catch (error) {
+        if (!cancelled) toast.error(getErrorMessage(error))
+      }
+      if (!cancelled) setLoading(false)
+    }
+    load()
+    return () => { cancelled = true }
+  }, [request])
 
   // Get days in current month
   const year = currentDate.getFullYear()
@@ -82,18 +119,37 @@ const ContentCalendar = () => {
     e.dataTransfer.setData('text/plain', postId)
   }
 
-  const handleDrop = (e, targetDateStr) => {
+  const handleDrop = async (e, targetDateStr) => {
     e.preventDefault()
     const postId = e.dataTransfer.getData('text/plain')
-    const updated = posts.map(post => {
-      if (post.id === postId) {
-        toast.success(`Rescheduled to ${targetDateStr}`)
-        return { ...post, date: targetDateStr }
-      }
-      return post
-    })
-    savePosts(updated)
+    const post = posts.find(p => String(p.id) === postId)
+    if (!post || post.date === targetDateStr) return
+
+    const replace = (next) => setPosts(current => current.map(p => (p.id === post.id ? next : p)))
+    const moved = { ...post, date: targetDateStr }
+    replace(moved) // show the move at once, undo it if saving fails
+    try {
+      await request('put', `/${post.id}`, moved)
+      toast.success(`Rescheduled to ${targetDateStr}`)
+    } catch (error) {
+      replace(post)
+      toast.error(getErrorMessage(error))
+    }
   }
+
+  // Runs a change against the server and reports a failure
+  const save = async (action) => {
+    setSaving(true)
+    try {
+      await action()
+    } catch (error) {
+      toast.error(getErrorMessage(error))
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const formPost = { date: formDate, time: formTime, channel: formChannel, content: formContent }
 
   // Create new post manually
   const handleAddPost = (e) => {
@@ -103,18 +159,13 @@ const ContentCalendar = () => {
       return
     }
 
-    const newPostObj = {
-      id: `post-${Date.now()}`,
-      date: formDate,
-      time: formTime,
-      channel: formChannel,
-      content: formContent
-    }
-
-    savePosts([...posts, newPostObj])
-    setIsAddOpen(false)
-    resetForm()
-    toast.success('Post scheduled successfully!')
+    save(async () => {
+      const { post } = await request('post', '', formPost)
+      setPosts(current => [...current, post])
+      setIsAddOpen(false)
+      resetForm()
+      toast.success('Post scheduled successfully!')
+    })
   }
 
   // Update existing post
@@ -125,27 +176,25 @@ const ContentCalendar = () => {
       return
     }
 
-    const updated = posts.map(p => {
-      if (p.id === selectedPost.id) {
-        return { ...p, date: formDate, time: formTime, channel: formChannel, content: formContent }
-      }
-      return p
+    save(async () => {
+      const { post } = await request('put', `/${selectedPost.id}`, formPost)
+      setPosts(current => current.map(p => (p.id === post.id ? post : p)))
+      setIsEditOpen(false)
+      setSelectedPost(null)
+      resetForm()
+      toast.success('Post updated!')
     })
-
-    savePosts(updated)
-    setIsEditOpen(false)
-    setSelectedPost(null)
-    resetForm()
-    toast.success('Post updated!')
   }
 
   // Delete post
   const handleDeletePost = (postId) => {
-    const updated = posts.filter(p => p.id !== postId)
-    savePosts(updated)
-    setIsEditOpen(false)
-    setSelectedPost(null)
-    toast.success('Post removed from calendar')
+    save(async () => {
+      await request('delete', `/${postId}`)
+      setPosts(current => current.filter(p => p.id !== postId))
+      setIsEditOpen(false)
+      setSelectedPost(null)
+      toast.success('Post removed from calendar')
+    })
   }
 
   const resetForm = () => {
@@ -216,7 +265,9 @@ const ContentCalendar = () => {
   // Days of the month
   for (let d = 1; d <= daysInMonth; d++) {
     const dateStr = getLocalDateString(d)
-    const dayPosts = posts.filter(p => p.date === dateStr)
+    const dayPosts = posts
+      .filter(p => p.date === dateStr)
+      .sort((a, b) => a.time.localeCompare(b.time))
     gridCells.push({
       type: 'day',
       dayNum: d,
@@ -237,7 +288,7 @@ const ContentCalendar = () => {
             Content Campaign Calendar
           </h1>
           <p className="text-gray-500 dark:text-gray-400 mt-0.5 text-xs">
-            Drag-and-drop to reschedule multi-platform social media distribution posts.
+            {loading ? 'Loading your posts…' : 'Plan posts and drag them to reschedule. Posts are not published automatically.'}
           </p>
         </div>
 
@@ -438,6 +489,7 @@ const ContentCalendar = () => {
               <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-4">
                 <button
                   type="button"
+                  disabled={saving}
                   onClick={() => handleDeletePost(selectedPost.id)}
                   className="flex items-center gap-1.5 bg-red-950/40 text-red-400 border border-red-500/20 hover:bg-red-900/40 px-4 py-2 rounded-xl text-sm font-bold transition-all cursor-pointer"
                 >
@@ -455,6 +507,7 @@ const ContentCalendar = () => {
                   </button>
                   <button
                     type="submit"
+                    disabled={saving}
                     className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-xl text-sm font-bold transition-colors shadow-md shadow-indigo-500/10 cursor-pointer"
                   >
                     Save Changes
@@ -550,6 +603,7 @@ const ContentCalendar = () => {
                 </button>
                 <button
                   type="submit"
+                    disabled={saving}
                   className="bg-indigo-600 hover:bg-indigo-500 text-white px-5 py-2 rounded-xl text-sm font-bold transition-colors shadow-md shadow-indigo-500/10 cursor-pointer"
                 >
                   Schedule Post
