@@ -1,6 +1,7 @@
-import React, { useState } from 'react'
+import React, { Suspense, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { HiMenu } from 'react-icons/hi'
+import Spinner from '../components/Spinner'
 import Sidebar from '../components/Sidebar'
 import LimitDialog from '../components/LimitDialog'
 import { SignIn, useUser } from '@clerk/clerk-react'
@@ -17,9 +18,7 @@ const Layout = () => {
 
   if (!isLoaded) {
     return (
-      <div className='flex items-center justify-center h-dvh'>
-        <span className='w-8 h-8 rounded-full border-2 border-blue-500 border-t-transparent animate-spin'></span>
-      </div>
+      <Spinner className='h-dvh' />
     )
   }
 
@@ -46,7 +45,9 @@ const Layout = () => {
       {/* Main Content */}
       <div className='flex-1 min-h-0 w-full flex'>
         <div className='flex-1 min-w-0 bg-gray-100 dark:bg-gray-900 overflow-hidden h-full'>
-          <Outlet />
+          <Suspense fallback={<Spinner className='h-full' />}>
+            <Outlet />
+          </Suspense>
         </div>
         <Sidebar sidebar={sidebar} setSidebar={setSidebar} />
       </div>

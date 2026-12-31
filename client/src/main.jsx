@@ -5,6 +5,16 @@ import App from './App.jsx'
 import { BrowserRouter } from 'react-router-dom'
 import { ClerkProvider } from '@clerk/clerk-react'
 
+// After a new deploy, an open tab may ask for a page file that no longer exists.
+// Reload once to pick up the new version.
+window.addEventListener('vite:preloadError', (event) => {
+  const last = Number(sessionStorage.getItem('reloaded-at')) || 0
+  if (Date.now() - last < 10_000) return
+  sessionStorage.setItem('reloaded-at', Date.now())
+  event.preventDefault()
+  window.location.reload()
+})
+
 const PUBLISHABLE_KEY = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY
 
 const root = createRoot(document.getElementById('root'))

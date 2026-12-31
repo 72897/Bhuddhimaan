@@ -5,6 +5,16 @@ let ready = null;
 
 const initDb = async (connection) => {
   try {
+    // One quick check on a cold start instead of a round trip per table. The index
+    // is created last, so it stands for the creations table too.
+    const [found] = await connection`
+      SELECT to_regclass('creations_user_recent_idx') IS NOT NULL
+        AND to_regclass('subscribers') IS NOT NULL
+        AND to_regclass('brand_profiles') IS NOT NULL
+        AND to_regclass('scheduled_posts') IS NOT NULL AS ready
+    `;
+    if (found.ready) return true;
+
     console.log("🔄 Initializing database tables...");
     
     // Create creations table
@@ -59,6 +69,12 @@ const initDb = async (connection) => {
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE (user_id, import_key)
       )
+    `;
+
+    // Lets the dashboard find a user's newest creations without scanning the table
+    await connection`
+      CREATE INDEX IF NOT EXISTS creations_user_recent_idx
+      ON creations (user_id, created_at DESC, id DESC)
     `;
 
     console.log("✅ Database tables initialized successfully");

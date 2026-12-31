@@ -2,6 +2,7 @@ import React from "react";
 import Markdown from "react-markdown";
 import { Button } from "./ui/button";
 import CreationImage from "./CreationImage";
+import { useCreationContent } from "../lib/useCreationContent";
 import { Eye, EyeOff, Trash2 } from "lucide-react";
 
 const formatContent = (content) => {
@@ -24,7 +25,8 @@ const CreationItem = ({ item, onDelete, onPublish }) => {
     setConfirming(false);
   };
 
-  const isJson = /^\s*\{/.test(item.content || "");
+  const { content, failed } = useCreationContent(item, expanded && item.type !== "image");
+  const isJson = /^\s*\{/.test(content || "");
 
   return (
     <div
@@ -99,13 +101,17 @@ const CreationItem = ({ item, onDelete, onPublish }) => {
         <div className="mt-4 cursor-auto" onClick={(e) => e.stopPropagation()}>
           {item.type === "image" ? (
             <CreationImage creation={item} className="mt-3 w-full max-w-md rounded-md" />
+          ) : failed ? (
+            <p className="text-sm text-gray-400">Could not load this creation. Close it and open it again to retry.</p>
+          ) : content === null ? (
+            <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-md bg-gray-700" />
           ) : item.type === "generated_website" || isJson ? (
             <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-gray-900 p-3 text-xs text-gray-100">
-              {formatContent(item.content)}
+              {formatContent(content)}
             </pre>
           ) : (
             <div className="markdown rounded-md bg-white p-4 text-sm text-gray-800">
-              <Markdown>{item.content}</Markdown>
+              <Markdown>{content}</Markdown>
             </div>
           )}
         </div>

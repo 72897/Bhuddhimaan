@@ -19,8 +19,9 @@ const fail = (res, error) => {
   res.status(500).json({ success: false, error: "Something went wrong. Please try again." });
 };
 
-// Large inline images are left out of lists (content is null) because a page of
-// them exceeds the serverless response limit. Clients load them by id.
+// Lists leave out content that is slow to send (content is null) and clients load
+// it by id. The dashboard only needs it once a creation is opened. The community
+// shows images straight away, so there only large inline ones are left out.
 
 export const getUserCreations = async (req, res) => {
   try {
@@ -36,7 +37,7 @@ export const getUserCreations = async (req, res) => {
     const [creations, counts] = await Promise.all([
       sql`
         SELECT id, title, type, prompt, publish, created_at,
-          CASE WHEN content LIKE 'data:%' AND length(content) > 50000 THEN NULL ELSE content END AS content,
+          CASE WHEN octet_length(content) > 1000 THEN NULL ELSE content END AS content,
           COALESCE(likes, ARRAY[]::text[]) AS likes
         FROM creations
         WHERE user_id = ${req.userId}

@@ -1,6 +1,7 @@
 import { hasClerkKeys, isProduction } from './configs/env.js';
 import express from 'express';
 import cors from 'cors';
+import { ensureDb } from './configs/db.js';
 import { clerkMiddleware } from '@clerk/express';
 import subscriptionRoutes from './routes/subscription.routes.js';
 import aiRouter from './routes/aiRoutes.js';
@@ -10,12 +11,19 @@ import calendarRouter from './routes/calendarRoutes.js';
 
 const app = express();
 
-app.use(cors());
+// Browsers may remember the CORS check, which otherwise adds a round trip to every call
+app.use(cors({ maxAge: 86400 }));
 // Generated websites, resumes and articles are sent back to the API as JSON
 app.use(express.json({ limit: '10mb' }));
 
 app.get('/', (req, res) => {
   res.send('Server is Live!');
+});
+
+// Starts connecting to the database while the session is being verified
+app.use('/api', (req, res, next) => {
+  ensureDb().catch(() => {}); // reported by the route's own call
+  next();
 });
 
 if (hasClerkKeys) {

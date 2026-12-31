@@ -1,4 +1,3 @@
-import { sendEmail } from "../utils/mailer.js";
 import { getSql, ensureDb } from "../configs/db.js";
 
 export const subscribeUser = async (req, res) => {
@@ -30,7 +29,8 @@ export const subscribeUser = async (req, res) => {
     // Already subscribed: do not send the welcome email again
     if (!added.length) return res.json({ success: true });
 
-    // Send welcome email
+    // Send welcome email. The mailer is loaded here so cold starts do not wait for it.
+    const { sendEmail } = await import("../utils/mailer.js");
 await sendEmail({
   to: email,
   subject: "Welcome to Buddhimaan 🚀",

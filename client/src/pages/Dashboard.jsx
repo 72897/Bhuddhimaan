@@ -9,18 +9,23 @@ import toast from "react-hot-toast";
 
 const PAGE_SIZE = 20;
 
+// The last unfiltered first page, shown at once when coming back to the dashboard
+// while a fresh copy loads. Kept in memory only, and only used for the same user.
+let saved = null;
+
 const Dashboard = () => {
-  const [creations, setCreations] = useState([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
+  const { getToken, userId } = useAuth();
+  const [initial] = useState(() => (saved?.userId === userId ? saved.data : null));
+  const [creations, setCreations] = useState(initial?.creations ?? []);
+  const [total, setTotal] = useState(initial?.total ?? 0);
+  const [loading, setLoading] = useState(!initial);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [matches, setMatches] = useState(0);
-  const [types, setTypes] = useState([]);
+  const [matches, setMatches] = useState(initial?.matches ?? 0);
+  const [types, setTypes] = useState(initial?.types ?? []);
   const [type, setType] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const latestRequest = useRef(0);
-  const { getToken } = useAuth();
 
   // Loads from the given offset; 0 replaces the list, anything else adds to it
   const loadCreations = useCallback(async (offset) => {
@@ -41,6 +46,7 @@ const Dashboard = () => {
       setTotal(data.total);
       setMatches(data.matches);
       setTypes(data.types);
+      if (offset === 0 && !type && !search) saved = { userId, data };
     } catch (error) {
       if (request === latestRequest.current) toast.error(getErrorMessage(error));
     }
@@ -48,7 +54,7 @@ const Dashboard = () => {
       setLoading(false);
       setLoadingMore(false);
     }
-  }, [getToken, type, search]);
+  }, [getToken, userId, type, search]);
 
   useEffect(() => {
     loadCreations(0);
@@ -66,6 +72,7 @@ const Dashboard = () => {
       await axios.delete(`/api/user/creations/${item.id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
+      saved = null;
       setCreations((current) => current.filter((other) => other.id !== item.id));
       setTotal((count) => count - 1);
       setMatches((count) => count - 1);
@@ -83,6 +90,7 @@ const Dashboard = () => {
         { publish: !item.publish },
         { headers: { Authorization: `Bearer ${token}` } }
       );
+      saved = null;
       setCreations((current) =>
         current.map((other) => (other.id === item.id ? { ...other, publish: data.publish } : other))
       );
@@ -103,7 +111,7 @@ const Dashboard = () => {
               Total Creations
             </p>
             <h2 className="text-lg font-semibold text-gray-800 ">
-              {total}
+              {loading ? "…" : total}
             </h2>
           </div>
           <div className="bg-blue-500 p-2 rounded-full">
@@ -131,8 +139,10 @@ const Dashboard = () => {
 
       {/* Loader */}
       {loading ? (
-        <div className="flex-1 h-full flex items-center justify-center">
-          <div className="w-10 h-10 my-1 rounded-full border-4 border-blue-500 border-t-transparent animate-spin"></div>
+        <div role="status" aria-label="Loading your creations" className="mt-6 space-y-3">
+          {[0, 1, 2, 3].map((row) => (
+            <div key={row} className="h-[74px] max-w-5xl animate-pulse rounded-lg border border-gray-700 bg-gray-800" />
+          ))}
         </div>
       ) : (
         <>

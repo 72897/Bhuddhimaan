@@ -2,12 +2,13 @@
 import fs from "fs/promises";
 import axios from "axios";
 import FormData from "form-data";
-import pdf from "pdf-parse/lib/pdf-parse.js";
-import xlsx from "xlsx";
 import getSql from "../configs/db.js";
 import { storeImage } from "../configs/cloudinary.js";
 import { recordUsage } from "../middleware/auth.js";
 import { generateText, generateJson, editImageWithGemini, hasGemini } from "../utils/ai.js";
+
+// pdf-parse and xlsx are imported where they are used: they are slow to load, and
+// every cold start would otherwise wait for them
 
 // =========================================
 // HELPERS
@@ -348,6 +349,7 @@ export const resumeReview = handler("Resume review", async (req, res) => {
   try {
     // The parser misreads Node Buffers and rejects valid files, so give it a plain copy
     const data = new Uint8Array(await fs.readFile(req.file.path));
+    const { default: pdf } = await import("pdf-parse/lib/pdf-parse.js");
     text = (await pdf(data)).text.trim();
   } catch {
     throw new BadRequest("Could not read this PDF. Please check that the file is valid.");
@@ -439,7 +441,8 @@ const formatDate = (value) => {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 };
 
-const readSpreadsheet = (buffer) => {
+const readSpreadsheet = async (buffer) => {
+  const { default: xlsx } = await import("xlsx");
   let rows;
   try {
     const workbook = xlsx.read(buffer, { cellDates: true });
@@ -460,7 +463,7 @@ export const generateExcelChart = handler("Generate Excel chart", async (req, re
   const question = requireString(req.body?.question, "Question required");
 
   // The first question uploads the file; follow-ups send the columns and a sample back
-  const data = req.file ? readSpreadsheet(await fs.readFile(req.file.path)) : undefined;
+  const data = req.file ? await readSpreadsheet(await fs.readFile(req.file.path)) : undefined;
   const columns = data ? Object.keys(data[0]) : req.body.columns;
   const sample = data ? data.slice(0, 10) : req.body.sample;
   if (!Array.isArray(columns) || !columns.length || !Array.isArray(sample)) {
