@@ -93,11 +93,11 @@ const Dashboard = () => {
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto p-6 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 bg-gray-100 dark:bg-gray-900 lg:flex lg:flex-col">
       {/* Stats Cards */}
-      <div className="flex justify-start gap-4 flex-wrap">
+      <div className="flex shrink-0 justify-start gap-4 flex-wrap">
         {/* Total Creations card */}
-        <div className="flex justify-between items-center w-72 p-4 px-6   bg-white rounded-xl border border-gray-200">
+        <div className="flex justify-between items-center w-full sm:w-72 p-4 px-6 bg-white rounded-xl border border-gray-200">
           <div>
             <p className="text-sm text-gray-500 text-bold ">
               Total Creations
@@ -112,7 +112,7 @@ const Dashboard = () => {
         </div>
 
         {/* Active Plan card */}
-        <div className="flex justify-between items-center w-72 p-4 px-6 bg-white rounded-xl border border-gray-200">
+        <div className="flex justify-between items-center w-full sm:w-72 p-4 px-6 bg-white rounded-xl border border-gray-200">
           <div>
             <p className="text-sm text-gray-500">
               Active Plan
@@ -137,9 +137,9 @@ const Dashboard = () => {
       ) : (
         <>
           {/* Recent Creations */}
-          <div className="space-y-3">
-            <p className="mt-6 mb-4 text-white">Your Creations</p>
-            <div className="flex max-w-5xl flex-wrap gap-3">
+          <div className="space-y-3 lg:flex lg:min-h-64 lg:flex-1 lg:flex-col">
+            <p className="mt-6 mb-4 short:mt-4 short:mb-2 text-white">Your Creations</p>
+            <div className="flex max-w-5xl shrink-0 flex-wrap gap-3">
               <input
                 type="search"
                 value={searchInput}
@@ -160,6 +160,8 @@ const Dashboard = () => {
                 ))}
               </select>
             </div>
+            {/* On desktop only the list scrolls, so the search box stays in view */}
+            <div className="space-y-3 lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
             {creations.length > 0 ? (
               creations.map((item) => (
                 <CreationItem
@@ -187,6 +189,7 @@ const Dashboard = () => {
                 {loadingMore ? "Loading…" : `Load more (${matches - creations.length} left)`}
               </button>
             )}
+            </div>
           </div>
         </>
       )}

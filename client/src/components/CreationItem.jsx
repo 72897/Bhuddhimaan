@@ -100,62 +100,12 @@ const CreationItem = ({ item, onDelete, onPublish }) => {
           {item.type === "image" ? (
             <CreationImage creation={item} className="mt-3 w-full max-w-md rounded-md" />
           ) : item.type === "generated_website" || isJson ? (
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md bg-gray-900 p-3 text-xs text-gray-100">
+            <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words rounded-md bg-gray-900 p-3 text-xs text-gray-100">
               {formatContent(item.content)}
             </pre>
           ) : (
-            <div className="prose prose-sm max-w-none rounded-md bg-white p-4 text-gray-800">
-              <Markdown
-                components={{
-                  h1: ({ node, ...props }) => (
-                    <h1
-                      className="text-2xl font-bold text-gray-900 mb-3"
-                      {...props}
-                    />
-                  ),
-                  h2: ({ node, ...props }) => (
-                    <h2
-                      className="text-xl font-semibold text-gray-800 mt-4 mb-2"
-                      {...props}
-                    />
-                  ),
-                  h3: ({ node, ...props }) => (
-                    <h3
-                      className="text-lg font-semibold text-gray-700 mt-3 mb-2"
-                      {...props}
-                    />
-                  ),
-                  p: ({ node, ...props }) => (
-                    <p className="mb-3 leading-relaxed" {...props} />
-                  ),
-                  pre: ({ node, ...props }) => (
-                    <pre
-                      className="bg-gray-900 text-gray-100 p-3 rounded-md overflow-x-auto text-sm mb-3"
-                      {...props}
-                    />
-                  ),
-                  blockquote: ({ node, ...props }) => (
-                    <blockquote
-                      className="border-l-4 border-gray-300 pl-3 italic text-gray-600"
-                      {...props}
-                    />
-                  ),
-                  ul: ({ node, ...props }) => (
-                    <ul
-                      className="list-disc list-inside mb-3 space-y-1"
-                      {...props}
-                    />
-                  ),
-                  ol: ({ node, ...props }) => (
-                    <ol
-                      className="list-decimal list-inside mb-3 space-y-1"
-                      {...props}
-                    />
-                  ),
-                }}
-              >
-                {item.content}
-              </Markdown>
+            <div className="markdown rounded-md bg-white p-4 text-sm text-gray-800">
+              <Markdown>{item.content}</Markdown>
             </div>
           )}
         </div>

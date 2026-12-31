@@ -78,9 +78,9 @@ const Testimonial = () => {
     style={{ backgroundImage: `url(${gradientBackground})` }}
   >
 
-  <div className="px-4 sm:px-20 xl:px-32 py-24 overflow-hidden hover:paused">
+  <div className="px-4 sm:px-20 xl:px-32 pt-10 pb-24 overflow-hidden">
       <div className="text-center">
-        <h2 className="text-primary-200 text-[42px] font-semibold">
+        <h2 className="text-primary-200 text-3xl sm:text-[42px] leading-tight font-semibold">
           Loved by Creators
         </h2>
         <p className="text-white max-w-lg mx-auto">
@@ -90,7 +90,7 @@ const Testimonial = () => {
 
       {/* Scrolling container */}
       <div className="relative mt-12 group">
-        <div className="flex gap-6 animate-scroll group-hover:pause-animation ">
+        <div className="flex gap-6 animate-scroll">
           {/* Duplicate testimonials for infinite loop */}
           {[...testimonials, ...testimonials].map((t, index) => (
             <div
@@ -127,7 +127,7 @@ const Testimonial = () => {
                   alt={t.name}
                 />
                 <div className="text-sm text-gray-600">
-                  <h3 className="font-medium">{t.name}</h3>
+                  <h3 className="text-base font-medium">{t.name}</h3>
                   <p className="text-xs text-gray-500">{t.title}</p>
                 </div>
               </div>
@@ -148,7 +148,7 @@ const Testimonial = () => {
             width: max-content;
             animation: scroll 40s linear infinite;
           }
-          .pause-animation {
+          .animate-scroll:hover {
             animation-play-state: paused;
           }
         `}

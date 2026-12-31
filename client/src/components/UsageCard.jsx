@@ -35,7 +35,7 @@ const UsageCard = ({ onNavigate }) => {
   const left = usage.limit - usage.used
 
   return (
-    <div className="mb-5 rounded-lg border border-gray-700 bg-gray-800 p-3 text-white">
+    <div className="mb-5 short:mb-3 rounded-lg border border-gray-700 bg-gray-800 p-3 text-white">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium">
           {left > 0 ? `${left} of ${usage.limit} free uses left` : 'No free uses left'}
@@ -43,7 +43,7 @@ const UsageCard = ({ onNavigate }) => {
         <Link
           to="/ai/upgrade"
           onClick={onNavigate}
-          className="rounded-md bg-blue-600 px-2 py-1 text-xs font-semibold hover:bg-blue-700"
+          className="shrink-0 rounded-md bg-blue-600 px-2 py-1 text-xs font-semibold hover:bg-blue-700"
         >
           Upgrade
         </Link>

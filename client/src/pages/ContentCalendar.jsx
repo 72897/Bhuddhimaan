@@ -279,9 +279,9 @@ const ContentCalendar = () => {
   const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
   return (
-    <div className="h-full w-full overflow-y-auto flex flex-col justify-start p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 lg:flex lg:flex-col">
       {/* Header */}
-      <div className="max-w-7xl mx-auto w-full flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
+      <div className="max-w-7xl mx-auto w-full flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 short:mb-4 shrink-0">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
             <Calendar className="w-6 h-6 text-indigo-500" />
@@ -292,7 +292,7 @@ const ContentCalendar = () => {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 md:shrink-0">
           <div className="flex bg-white dark:bg-slate-800 border border-gray-200 dark:border-slate-700 p-1 rounded-lg items-center shadow-xs">
             <button 
               onClick={prevMonth}
@@ -313,7 +313,7 @@ const ContentCalendar = () => {
 
           <button 
             onClick={() => openAddModal()}
-            className="flex items-center gap-1.5 bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2 px-4 rounded-lg shadow-xs hover:opacity-95 transition cursor-pointer text-xs"
+            className="flex items-center gap-1.5 whitespace-nowrap bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2 px-4 rounded-lg shadow-xs hover:opacity-95 transition cursor-pointer text-xs"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Schedule Post</span>
@@ -322,13 +322,14 @@ const ContentCalendar = () => {
       </div>
 
       {/* Main Calendar Grid */}
-      <div className="max-w-7xl mx-auto w-full bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 overflow-hidden shadow-sm mb-8">
+      <div className="max-w-7xl mx-auto w-full bg-white dark:bg-slate-900 rounded-xl border border-gray-200 dark:border-slate-800 overflow-hidden shadow-sm mb-4 lg:mb-0 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
+        <div className="lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
         {/* Weekday Titles */}
         <div className="grid grid-cols-7 border-b border-gray-200 dark:border-slate-800 bg-gray-50 dark:bg-slate-900/80">
           {weekdays.map((w, idx) => (
             <div 
               key={w} 
-              className={`p-2.5 text-center text-[10px] font-bold tracking-wider uppercase ${
+              className={`p-2.5 short:p-1.5 max-md:px-0 text-center text-xs font-bold md:tracking-wider uppercase ${
                 idx === 0 || idx === 6 ? 'text-gray-400' : 'text-gray-500'
               }`}
             >
@@ -338,7 +339,7 @@ const ContentCalendar = () => {
         </div>
 
         {/* Cells Grid */}
-        <div className="grid grid-cols-7 grid-flow-row auto-rows-[120px] bg-white dark:bg-slate-950/20">
+        <div className="grid grid-cols-7 grid-flow-row auto-rows-[88px] md:auto-rows-[136px] lg:min-h-0 lg:flex-1 lg:auto-rows-[minmax(72px,1fr)] bg-white dark:bg-slate-950/20">
           {gridCells.map((cell) => {
             if (cell.type === 'empty') {
               return (
@@ -359,31 +360,35 @@ const ContentCalendar = () => {
                 key={cell.dateStr}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => handleDrop(e, cell.dateStr)}
-                className={`group relative p-2 border-r border-b border-gray-100 dark:border-slate-900/80 hover:bg-gray-50/50 dark:hover:bg-slate-900/20 transition-all flex flex-col justify-between ${
+                className={`group relative min-w-0 min-h-0 p-0.5 md:p-2 short:p-1.5 border-r border-b border-gray-100 dark:border-slate-900/80 hover:bg-gray-50/50 dark:hover:bg-slate-900/20 transition-all flex flex-col justify-between ${
                   isToday ? 'bg-blue-50/25 dark:bg-slate-900/10 shadow-[inset_0_0_6px_rgba(59,130,246,0.08)]' : ''
                 }`}
               >
                 {/* Cell Day Header */}
                 <div className="flex items-center justify-between mb-1">
-                  <span className={`text-[10px] font-extrabold ${
+                  <span className={`text-xs font-extrabold ${
                     isToday 
                       ? 'w-5 h-5 flex items-center justify-center bg-blue-600 text-white rounded-full' 
                       : 'text-gray-400 dark:text-slate-400'
                   }`}>
                     {cell.dayNum}
                   </span>
+                  {cell.dayPosts.length > 2 && (
+                    <span className="ml-auto mr-1 text-xs text-slate-400 max-md:hidden">{cell.dayPosts.length} posts</span>
+                  )}
                   
                   {/* Hover Quick Schedule Button */}
                   <button 
                     onClick={() => openAddModal(cell.dateStr)}
-                    className="opacity-0 group-hover:opacity-100 p-0.5 hover:bg-gray-200 dark:hover:bg-slate-800 rounded text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-300 transition-all cursor-pointer"
+                    aria-label={`Schedule a post on ${cell.dateStr}`}
+                    className="[@media(hover:hover)]:opacity-0 group-hover:opacity-100! focus-visible:opacity-100! p-0.5 hover:bg-gray-200 dark:hover:bg-slate-800 rounded text-gray-400 dark:text-slate-500 hover:text-gray-700 dark:hover:text-slate-300 transition-all cursor-pointer"
                   >
-                    <Plus className="w-3 h-3" />
+                    <Plus className="w-4 h-4" />
                   </button>
                 </div>
 
                 {/* Scheduled Posts Area */}
-                <div className="flex-1 overflow-y-auto space-y-1 scrollbar-hide pr-0.5">
+                <div className="flex-1 min-h-0 overflow-y-auto max-md:flex max-md:flex-wrap max-md:content-start max-md:gap-0.5 md:space-y-1">
                   {cell.dayPosts.map((post) => {
                     const style = getChannelStyle(post.channel)
                     const ChannelIcon = style.Icon
@@ -393,12 +398,13 @@ const ContentCalendar = () => {
                         draggable
                         onDragStart={(e) => handleDragStart(e, post.id)}
                         onClick={() => openEditModal(post)}
-                        className={`p-1.5 rounded border text-left cursor-grab active:cursor-grabbing transition-all select-none flex items-center gap-1.5 text-[10px] ${style.bg}`}
+                        title={`${post.time} - ${post.content}`}
+                        className={`relative p-0.5 md:p-1.5 rounded border text-left cursor-grab active:cursor-grabbing transition-all select-none flex items-center gap-1.5 text-xs ${style.bg}`}
                       >
                         <div className={`p-0.5 rounded ${style.badge} flex-shrink-0`}>
                           <ChannelIcon className="w-2.5 h-2.5" />
                         </div>
-                        <span className="truncate font-semibold flex-1">
+                        <span className="truncate font-semibold flex-1 max-md:sr-only">
                           {post.time} - {post.content}
                         </span>
                       </div>
@@ -409,12 +415,13 @@ const ContentCalendar = () => {
             )
           })}
         </div>
+        </div>
       </div>
 
       {/* Modal - Edit / Delete / View details */}
       {isEditOpen && selectedPost && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-full overflow-y-auto text-slate-200 shadow-2xl">
             <div className="p-5 border-b border-slate-800 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <span className={`p-1.5 rounded-lg ${getChannelStyle(formChannel).badge} text-white`}>
@@ -431,7 +438,7 @@ const ContentCalendar = () => {
             </div>
 
             <form onSubmit={handleUpdatePost} className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Scheduled Date</label>
                   <input 
@@ -462,7 +469,7 @@ const ContentCalendar = () => {
                       key={chan}
                       type="button"
                       onClick={() => setFormChannel(chan)}
-                      className={`py-2 px-3 rounded-lg border text-sm font-semibold capitalize flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      className={`min-w-0 py-2 px-1.5 rounded-lg border text-xs sm:text-sm font-semibold capitalize flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         formChannel === chan
                           ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/20'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-900'
@@ -486,7 +493,7 @@ const ContentCalendar = () => {
                 />
               </div>
 
-              <div className="pt-2 border-t border-slate-800 flex items-center justify-between gap-4">
+              <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   disabled={saving}
@@ -522,7 +529,7 @@ const ContentCalendar = () => {
       {/* Modal - Add New Post */}
       {isAddOpen && (
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-fade-in">
-          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg overflow-hidden shadow-2xl">
+          <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-lg max-h-full overflow-y-auto text-slate-200 shadow-2xl">
             <div className="p-5 border-b border-slate-800 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-indigo-400" />
@@ -537,7 +544,7 @@ const ContentCalendar = () => {
             </div>
 
             <form onSubmit={handleAddPost} className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 min-[400px]:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-400 mb-1.5 uppercase tracking-wider">Scheduled Date</label>
                   <input 
@@ -568,7 +575,7 @@ const ContentCalendar = () => {
                       key={chan}
                       type="button"
                       onClick={() => setFormChannel(chan)}
-                      className={`py-2 px-3 rounded-lg border text-sm font-semibold capitalize flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      className={`min-w-0 py-2 px-1.5 rounded-lg border text-xs sm:text-sm font-semibold capitalize flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
                         formChannel === chan
                           ? 'bg-indigo-600 border-indigo-500 text-white shadow-lg shadow-indigo-500/20'
                           : 'bg-slate-950 border-slate-800 text-slate-400 hover:bg-slate-900'

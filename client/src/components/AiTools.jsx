@@ -82,7 +82,7 @@ const AiTools = () => {
    style={{ backgroundImage: `url(${gradientBackground})` }}
    >
 
- <div className="px-4 sm:px-10 xl:px-24 2xl:px-28 my-24">
+ <div className="px-4 sm:px-10 xl:px-24 2xl:px-28 pt-24 pb-10">
       {/* Section Header */}
       <div className="text-center mb-16 mx-auto">
         <h2 className="text-primary-200 text-3xl sm:text-4xl md:text-5xl font-bold leading-tight mx-auto">
@@ -94,7 +94,7 @@ const AiTools = () => {
       </div>
 
       {/* Tools Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 justify-items-center">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
         {AiToolsData.map((tool, index) => {
           const seed = Math.random().toString();
 
@@ -102,7 +102,7 @@ const AiTools = () => {
             <div
               key={index}
               onClick={() => navigate(tool.path)}
-              className="w-[360px] max-sm:w-full min-h-46 bg-slate-200 rounded-xl border border-gray-100 shadow-lg hover:shadow-2xl transition-transform transform hover:scale-110 cursor-pointer p-6 flex flex-col items-start"
+              className="w-full min-h-46 bg-slate-200 rounded-xl border border-gray-100 shadow-lg hover:shadow-2xl transition-transform transform hover:scale-[1.03] cursor-pointer p-6 flex flex-col items-start"
             >
               {/* Tool Avatar */}
               <img
@@ -154,7 +154,7 @@ const AiTools = () => {
 
 
 
-     <div className="relative flex size-full max-w-lg items-center justify-center w-full overflow-hidden rounded-lg  bg-transparent p-1 mx-auto -m-30 ">
+     <div className="relative flex size-full max-w-lg items-center justify-center overflow-hidden rounded-lg bg-transparent p-1 mx-auto">
       <IconCloud images={images}  />
     </div>
 

@@ -127,9 +127,9 @@ const WriteArticle = () => {
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto flex flex-col justify-start p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 xl:flex xl:flex-col">
       {/* Page Header */}
-      <div className="max-w-7xl mx-auto w-full mb-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+      <div className="max-w-7xl mx-auto w-full mb-6 short:mb-4 shrink-0 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
             <Sparkles className="w-6 h-6 text-blue-500" />
@@ -151,9 +151,9 @@ const WriteArticle = () => {
         )}
       </div>
 
-      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 lg:grid-cols-3 gap-6 items-start pb-8">
+      <div className="max-w-7xl mx-auto w-full grid grid-cols-1 gap-6 xl:min-h-[420px] xl:flex-1 xl:grid-cols-[250px_minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)] xl:gap-4 2xl:grid-cols-[320px_minmax(0,1.3fr)_minmax(0,1fr)]">
         {/* Left Column: Form Configuration */}
-        <div className="bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-6 text-slate-700">
+        <div className="bg-white p-6 xl:p-5 rounded-xl border border-gray-200 shadow-sm space-y-6 short:space-y-4 text-slate-700 xl:self-start xl:max-h-full xl:overflow-y-auto">
           <div className="flex items-center gap-2 pb-4 border-b border-gray-200">
             <Edit className="w-5 h-5 text-blue-500" />
             <h2 className="text-lg font-bold text-gray-800">Article Settings</h2>
@@ -210,31 +210,31 @@ const WriteArticle = () => {
         </div>
 
         {/* Center Column: Generated Article */}
-        <div className="lg:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-6">
+        <div className="min-w-0 grid grid-cols-1 gap-6 xl:contents">
           {/* Article View */}
-          <div className="bg-slate-900 border border-slate-700 p-6 rounded-xl shadow flex flex-col h-[550px] text-slate-100">
+          <div className="bg-slate-900 border border-slate-700 min-w-0 p-6 xl:p-5 rounded-xl shadow text-slate-100 xl:flex xl:min-h-0 xl:flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
               <h2 className="text-lg font-bold text-white">Generated Copy</h2>
               {content && (
-                <span className="text-[10px] bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20 font-semibold">
+                <span className="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20 font-semibold">
                   Ready
                 </span>
               )}
             </div>
 
-            <div className="flex-1 overflow-y-auto scrollbar-hide pr-1">
+            <div className="max-h-[70vh] overflow-y-auto xl:max-h-none xl:min-h-0 xl:flex-1">
               {loading ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+                <div className="min-h-64 xl:min-h-0 xl:h-full flex flex-col items-center justify-center text-slate-400 gap-2">
                   <span className="w-6 h-6 border-2 border-t-transparent border-blue-400 rounded-full animate-spin" />
                   <p className="text-xs">Drafting article copy...</p>
                 </div>
               ) : !content ? (
-                <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
+                <div className="min-h-64 xl:min-h-0 xl:h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
                   <Edit className="w-10 h-10 text-slate-600" />
                   <p className="text-xs max-w-xs">Enter your topic settings on the left to generate the article.</p>
                 </div>
               ) : (
-                <div className="prose prose-invert max-w-none text-slate-300 text-xs leading-relaxed space-y-4">
+                <div className="markdown text-sm text-slate-300">
                   <Markdown>{content}</Markdown>
                 </div>
               )}
@@ -242,31 +242,31 @@ const WriteArticle = () => {
           </div>
 
           {/* Social Distribution Column */}
-          <div className="bg-slate-900 border border-slate-700 p-6 rounded-xl shadow flex flex-col h-[550px] text-slate-100">
+          <div className="bg-slate-900 border border-slate-700 min-w-0 p-6 xl:p-5 rounded-xl shadow text-slate-100 xl:flex xl:min-h-0 xl:flex-col">
             <div className="flex items-center justify-between pb-3 border-b border-slate-800 mb-4">
               <h2 className="text-lg font-bold text-white">Campaign Creator</h2>
               <Share2 className="w-4 h-4 text-blue-400" />
             </div>
 
-            <div className="flex-1 flex flex-col justify-between overflow-hidden">
+            <div className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
               {!content ? (
-                <div className="h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
+                <div className="min-h-64 xl:min-h-0 xl:h-full flex flex-col items-center justify-center text-center text-slate-500 gap-3">
                   <Share2 className="w-10 h-10 text-slate-600" />
                   <p className="text-xs max-w-xs">Generate the article first to unlock campaign creation.</p>
                 </div>
               ) : campaignLoading ? (
-                <div className="h-full flex flex-col items-center justify-center text-slate-400 gap-2">
+                <div className="min-h-64 xl:min-h-0 xl:h-full flex flex-col items-center justify-center text-slate-400 gap-2">
                   <span className="w-6 h-6 border-2 border-t-transparent border-indigo-400 rounded-full animate-spin" />
                   <p className="text-xs">Writing social copies...</p>
                 </div>
               ) : !campaign ? (
-                <div className="h-full flex flex-col items-center justify-center text-center p-4 space-y-4">
+                <div className="min-h-64 xl:min-h-0 xl:h-full flex flex-col items-center justify-center text-center p-4 space-y-4">
                   <div className="w-12 h-12 rounded-full bg-indigo-500/10 border border-indigo-500/20 flex items-center justify-center text-indigo-400 mx-auto">
                     <Sparkles className="w-6 h-6" />
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-white">Spin Out Social Media Posts</h3>
-                    <p className="text-[11px] text-slate-400 mt-1 max-w-xs leading-normal">
+                    <p className="text-xs text-slate-400 mt-1 max-w-xs leading-normal">
                       Instantly generate LinkedIn posts, Twitter threads, and Instagram descriptions aligned to your Brand Hub identity.
                     </p>
                   </div>
@@ -279,14 +279,14 @@ const WriteArticle = () => {
                   </button>
                 </div>
               ) : (
-                <div className="flex-1 flex flex-col justify-between overflow-hidden">
+                <div className="xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
                   {/* Channels Tab Bar */}
                   <div className="flex border-b border-slate-800 mb-3 p-0.5 bg-slate-950/40 rounded-lg">
                     {['linkedin', 'twitter', 'instagram'].map((tab) => (
                       <button
                         key={tab}
                         onClick={() => setActiveTab(tab)}
-                        className={`flex-1 py-1.5 text-[11px] font-bold rounded capitalize transition-all cursor-pointer ${
+                        className={`flex-1 min-w-0 py-1.5 text-xs font-bold rounded capitalize transition-all cursor-pointer ${
                           activeTab === tab
                             ? 'bg-blue-600 border border-blue-500/20 text-white shadow-sm'
                             : 'text-slate-400 hover:text-slate-200'
@@ -298,8 +298,9 @@ const WriteArticle = () => {
                   </div>
 
                   {/* Tab Contents */}
-                  <div className="flex-1 overflow-y-auto bg-slate-950/30 border border-slate-800 rounded-lg p-3.5 mb-3 relative scrollbar-hide text-[11px] leading-relaxed">
-                    <div className="absolute top-2.5 right-2.5 flex gap-1">
+                  <div className="bg-slate-950/30 border border-slate-800 rounded-lg mb-3 text-sm leading-relaxed xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+                    <div className="flex items-center justify-between border-b border-slate-800 px-3.5 py-2">
+                      <span className="text-xs font-semibold text-slate-400">Post text</span>
                       <button
                         onClick={() => {
                           const val = activeTab === 'twitter' 
@@ -314,45 +315,47 @@ const WriteArticle = () => {
                       </button>
                     </div>
 
+                    <div className="max-h-80 overflow-y-auto break-words p-3.5 xl:max-h-none xl:min-h-0 xl:flex-1">
                     {activeTab === 'twitter' ? (
-                      <div className="space-y-3 pt-3">
+                      <div className="space-y-3">
                         {campaign.twitter.map((tweet, idx) => (
                           <div key={idx} className="p-2.5 bg-slate-900 border border-slate-800 rounded-lg space-y-1">
-                            <span className="text-[9px] font-bold text-blue-400">Tweet {idx + 1} of {campaign.twitter.length}</span>
+                            <span className="text-xs font-bold text-blue-400">Tweet {idx + 1} of {campaign.twitter.length}</span>
                             <p className="whitespace-pre-line text-slate-300">{tweet}</p>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="whitespace-pre-line text-slate-300 pt-5">
+                      <div className="whitespace-pre-line text-slate-300">
                         {campaign[activeTab]}
                       </div>
                     )}
+                    </div>
                   </div>
 
                   {/* Scheduling Area */}
                   <div className="p-3 bg-slate-950/40 border border-slate-800 rounded-lg space-y-2">
-                    <h3 className="text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
+                    <h3 className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
                       <Calendar className="w-3.5 h-3.5 text-blue-400" />
                       Campaign Scheduler
                     </h3>
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-[9px] text-slate-500 font-semibold uppercase mb-0.5">Date</label>
+                        <label className="block text-xs text-slate-500 font-semibold uppercase mb-1">Date</label>
                         <input
                           type="date"
                           value={scheduleDate}
                           onChange={(e) => setScheduleDate(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-[10px] text-slate-300 focus:border-blue-500 focus:outline-none transition-colors"
+                          className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1.5 text-xs text-slate-300 focus:border-blue-500 focus:outline-none transition-colors"
                         />
                       </div>
                       <div>
-                        <label className="block text-[9px] text-slate-500 font-semibold uppercase mb-0.5">Time</label>
+                        <label className="block text-xs text-slate-500 font-semibold uppercase mb-1">Time</label>
                         <input
                           type="time"
                           value={scheduleTime}
                           onChange={(e) => setScheduleTime(e.target.value)}
-                          className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1 text-[10px] text-slate-300 focus:border-blue-500 focus:outline-none transition-colors"
+                          className="w-full bg-slate-900 border border-slate-800 rounded px-2 py-1.5 text-xs text-slate-300 focus:border-blue-500 focus:outline-none transition-colors"
                         />
                       </div>
                     </div>
@@ -364,7 +367,7 @@ const WriteArticle = () => {
                           : campaign[activeTab]
                         handleSchedulePost(activeTab, val)
                       }}
-                      className="w-full py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold text-[10px] rounded cursor-pointer transition-colors shadow-sm"
+                      className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded cursor-pointer transition-colors shadow-sm"
                     >
                       Schedule {activeTab.toUpperCase()} Post
                     </button>

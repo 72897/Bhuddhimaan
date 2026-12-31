@@ -17,7 +17,6 @@ const GenerateWebsite = () => {
   const [editInstruction, setEditInstruction] = useState("");
   const [modifying, setModifying] = useState(false);
 
-  const isDragging = useRef(false);
   const iframeRef = useRef(null);
   const { getToken } = useAuth();
 
@@ -37,6 +36,7 @@ const GenerateWebsite = () => {
     if (!code) return "";
 
     const clickScript = `
+      <style>* { scrollbar-width: none; } *::-webkit-scrollbar { display: none; }</style>
       <script>
         document.addEventListener('click', (e) => {
           e.preventDefault();
@@ -86,31 +86,12 @@ const GenerateWebsite = () => {
     `;
   }, [code]);
 
-  // ✅ Drag handling
-  useEffect(() => {
-    const handleMove = (e) => {
-      if (!isDragging.current) return;
-      const width = (e.clientX / window.innerWidth) * 100;
-      if (width > 20 && width < 80) {
-        setPanelWidth(width);
-      }
-    };
-
-    const handleUp = () => {
-      isDragging.current = false;
-    };
-
-    window.addEventListener("mousemove", handleMove);
-    window.addEventListener("mouseup", handleUp);
-
-    return () => {
-      window.removeEventListener("mousemove", handleMove);
-      window.removeEventListener("mouseup", handleUp);
-    };
-  }, []);
-
-  const startDrag = () => {
-    isDragging.current = true;
+  // Drag the divider to resize. Pointer capture keeps the drag going over the iframe
+  const dragDivider = (e) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+    const box = e.currentTarget.parentElement.getBoundingClientRect();
+    const width = ((e.clientX - box.left) / box.width) * 100;
+    setPanelWidth(Math.min(80, Math.max(20, width)));
   };
 
   // ✅ Generate Handler
@@ -202,10 +183,10 @@ const GenerateWebsite = () => {
   };
 
   return (
-    <div className="h-full w-full overflow-y-auto flex flex-col justify-start p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 text-slate-700 bg-gray-100 dark:bg-gray-900 lg:flex lg:flex-col">
       
       {/* Page Header */}
-      <div className="max-w-4xl mx-auto w-full mb-6">
+      <div className={`max-w-4xl mx-auto w-full mb-6 shrink-0 ${code ? "short:hidden" : ""}`}>
         <h1 className="text-2xl font-bold tracking-tight text-gray-900 dark:text-white flex items-center gap-2">
           <Sparkles className="w-6 h-6 text-blue-500" />
           AI Landing Page Generator
@@ -218,19 +199,21 @@ const GenerateWebsite = () => {
       {/* Form */}
       <form
         onSubmit={onSubmitHandler}
-        className="w-full max-w-4xl bg-white p-6 rounded-xl border border-gray-200 shadow-sm mx-auto flex flex-col gap-4 text-slate-700"
+        className={`w-full bg-white rounded-xl border border-gray-200 shadow-sm mx-auto shrink-0 flex flex-col gap-4 text-slate-700 ${
+          code ? "max-w-7xl p-4 lg:flex-row lg:items-center lg:p-3" : "max-w-4xl p-6"
+        }`}
       >
         <textarea
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
           placeholder="Describe your landing page (e.g. 'A sleek dark mode marketing page for a cyber security firm with pricing cards, testimonials, and primary colors as neon purple')..."
           rows={3}
-          className="w-full border border-gray-300 p-3 bg-white text-gray-900 rounded-lg focus:border-blue-500 focus:outline-none resize-none text-xs"
+          className={`w-full border border-gray-300 p-3 bg-white text-gray-900 rounded-lg focus:border-blue-500 focus:outline-none resize-none text-xs ${code ? "lg:h-14 lg:flex-1" : ""}`}
         />
 
         <button
           disabled={loading}
-          className="w-full bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2.5 rounded-lg flex justify-center items-center gap-1.5 cursor-pointer shadow-xs transition hover:opacity-95 text-xs"
+          className={`w-full bg-gradient-to-r from-blue-600 to-blue-500 text-white font-bold py-2.5 rounded-lg flex justify-center items-center gap-1.5 cursor-pointer shadow-xs transition hover:opacity-95 text-xs ${code ? "lg:w-56 lg:shrink-0" : ""}`}
         >
           {loading ? (
             <span className="w-4 h-4 my-0.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
@@ -245,15 +228,15 @@ const GenerateWebsite = () => {
 
       {/* Editor & Preview Sandbox */}
       {code && (
-        <div className="w-full max-w-7xl mx-auto flex flex-col bg-slate-900 border border-slate-700 rounded-xl shadow overflow-hidden mb-8 mt-6">
+        <div className="w-full max-w-7xl mx-auto flex flex-col bg-slate-900 border border-slate-700 rounded-xl shadow overflow-hidden mt-6 short:mt-4 lg:min-h-[340px] lg:flex-1">
           
           {/* Editor Header Control */}
-          <div className="flex flex-wrap items-center justify-between p-4 border-b border-slate-800 bg-slate-950/40 gap-3 text-slate-100">
+          <div className="flex flex-wrap items-center justify-between shrink-0 p-4 short:py-2.5 border-b border-slate-800 bg-slate-950/40 gap-3 text-slate-100">
             <h2 className="flex items-center gap-2 font-bold text-white text-sm">
               <Code size={18} className="text-blue-500" /> Interactive Sandbox
             </h2>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={() => setShowCode((prev) => !prev)}
@@ -274,16 +257,16 @@ const GenerateWebsite = () => {
           </div>
 
           {/* Editor Grid Split-pane */}
-          <div className="flex flex-col lg:flex-row h-[700px] relative">
+          <div className="flex flex-col lg:min-h-0 lg:flex-1 lg:flex-row">
             
             {/* Left/Main Preview Window */}
             <div
-              style={{ width: showCode ? `${panelWidth}%` : "100%" }}
-              className="h-full border-r border-slate-800 flex flex-col relative transition-all duration-100"
+              style={{ "--preview-width": showCode ? `${panelWidth}%` : "100%" }}
+              className="h-[600px] w-full min-w-0 shrink-0 flex flex-col lg:h-full lg:w-[var(--preview-width)] lg:shrink"
             >
               {/* Sandbox Tip Banner */}
-              <div className="px-4 py-2 bg-slate-950/50 border-b border-slate-800 text-[10px] text-slate-400 flex items-center gap-2 font-medium">
-                <MousePointerClick size={12} />
+              <div className="px-4 py-2 bg-slate-950/50 border-b border-slate-800 text-xs text-slate-400 flex items-center gap-2 font-medium">
+                <MousePointerClick size={14} className="shrink-0" />
                 <span>Tip: Click on any text, button, or header in the preview to select and modify it.</span>
               </div>
 
@@ -293,12 +276,12 @@ const GenerateWebsite = () => {
                 title="preview"
                 srcDoc={iframeSrcDoc}
                 sandbox="allow-scripts"
-                className="w-full flex-1 bg-white"
+                className="w-full min-h-0 flex-1 bg-white"
               />
 
-              {/* Element Modification Overlay Panel */}
+              {/* Element Modification Panel, below the preview so it never covers it */}
               {selectedElement && (
-                <div className="absolute bottom-4 left-4 right-4 bg-slate-950 text-white p-4 rounded-xl shadow-2xl border border-slate-800 flex flex-col gap-3">
+                <div className="shrink-0 bg-slate-950 text-white p-4 border-t border-slate-700 flex flex-col gap-3">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-blue-400">
                       <Edit2 size={12} />
@@ -314,7 +297,7 @@ const GenerateWebsite = () => {
                   </div>
 
                   {selectedElement.innerText && (
-                    <div className="text-[11px] text-slate-300 italic truncate max-w-full">
+                    <div className="text-xs text-slate-300 italic truncate max-w-full">
                       "{selectedElement.innerText}"
                     </div>
                   )}
@@ -325,7 +308,7 @@ const GenerateWebsite = () => {
                       placeholder="e.g. 'change background to slate-800' or 'make text larger and bold'..."
                       value={editInstruction}
                       onChange={(e) => setEditInstruction(e.target.value)}
-                      className="flex-1 px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs focus:outline-none focus:border-blue-500 text-white"
+                      className="flex-1 min-w-0 px-3 py-2 bg-slate-900 border border-slate-800 rounded-lg text-xs focus:outline-none focus:border-blue-500 text-white"
                     />
                     <button
                       type="submit"
@@ -349,20 +332,20 @@ const GenerateWebsite = () => {
             {/* Resize Split-drag Handle */}
             {showCode && (
               <div
-                className="w-1 bg-slate-800 cursor-col-resize hover:bg-indigo-500 transition-colors hidden lg:block"
-                onMouseDown={startDrag}
+                className="w-1.5 shrink-0 touch-none bg-slate-700 cursor-col-resize hover:bg-indigo-500 transition-colors hidden lg:block"
+                onPointerDown={(e) => e.currentTarget.setPointerCapture(e.pointerId)}
+                onPointerMove={dragDivider}
               />
             )}
 
             {/* Right pane: Monaco-style textarea Editor */}
             {showCode && (
               <div
-                style={{ width: `${100 - panelWidth}%` }}
-                className="h-full flex flex-col bg-slate-950 text-slate-100"
+                className="h-[400px] min-w-0 flex flex-col border-t border-slate-700 lg:h-full lg:flex-1 lg:border-t-0 bg-slate-950 text-slate-100"
               >
-                <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex justify-between items-center text-[10px] font-semibold tracking-wide text-slate-500">
+                <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex justify-between items-center text-xs font-semibold tracking-wide text-slate-500">
                   <span>LIVE HTML EDITOR</span>
-                  <div className="flex items-center gap-1.5 text-[9px] text-slate-500">
+                  <div className="flex items-center gap-1.5 text-xs text-slate-500">
                     <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
                     <span>Auto-sync Active</span>
                   </div>
@@ -371,7 +354,7 @@ const GenerateWebsite = () => {
                 <textarea
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  className="flex-1 w-full p-4 font-mono text-xs bg-slate-950 text-emerald-400 focus:outline-none resize-none overflow-auto leading-relaxed border-0"
+                  className="flex-1 min-h-0 w-full p-4 font-mono text-xs bg-slate-950 text-emerald-400 focus:outline-none resize-none overflow-auto leading-relaxed border-0"
                 />
               </div>
             )}

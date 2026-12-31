@@ -57,12 +57,13 @@ const BlogTitles = () => {
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto flex items-center justify-center p-6 flex-wrap gap-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 text-slate-700 bg-gray-100 dark:bg-gray-900">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 md:grid-cols-2">
 
       {/* Left Column */}
       <form
         onSubmit={onSubmitHandler}
-        className="w-full max-w-lg p-6 bg-white rounded-xl border border-gray-200 shadow-sm"
+        className="w-full min-w-0 p-6 bg-white rounded-xl border border-gray-200 shadow-sm"
       >
         <div className="flex items-center gap-2 mb-4">
           <Sparkles className="w-6 h-6 text-purple-500" />
@@ -119,7 +120,7 @@ const BlogTitles = () => {
       </form>
 
       {/* Right Column */}
-      <div className="w-full max-w-lg p-6 bg-slate-900 rounded-xl border border-slate-700 flex flex-col min-h-96 max-h-[600px] overflow-y-auto text-slate-100 scroll-hidden">
+      <div className="w-full min-w-0 p-6 bg-slate-900 rounded-xl border border-slate-700 flex flex-col min-h-96 text-slate-100">
         <div className="flex items-center gap-2 mb-4">
           <Hash className="w-5 h-5 text-purple-500" />
           <h1 className="text-xl font-semibold text-white">Generated Titles</h1>
@@ -134,10 +135,11 @@ const BlogTitles = () => {
             </p>
           </div>
         ) : (
-          <div className="mt-3 h-full overflow-y-scroll text-sm text-slate-200 reset-tw">
+          <div className="markdown mt-3 text-sm text-slate-200">
             <Markdown>{content}</Markdown>
           </div>
         )}
+      </div>
       </div>
     </div>
   )

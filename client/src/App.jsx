@@ -23,7 +23,7 @@ import Upgrade from './pages/Upgrade'
 const App = () => {
   return (
     <div className='dark font-[Mona_Sans] antialiased bg-gray-100 dark:bg-gray-900 '>
-      <Toaster />
+      <Toaster position="bottom-center" />
       <Routes>
         <Route path='/' element={<Home />} />
         <Route path='/ai' element={<Layout />}>

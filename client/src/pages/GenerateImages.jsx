@@ -57,11 +57,12 @@ const GenerateImages = () => {
   }
 
   return (
-    <div className="h-full w-full overflow-y-auto flex items-center justify-center p-6 flex-wrap gap-6 text-slate-700 bg-gray-100 dark:bg-gray-900 scroll-hidden">
+    <div className="h-full w-full overflow-y-auto p-4 sm:p-6 text-slate-700 bg-gray-100 dark:bg-gray-900">
+      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 md:grid-cols-2">
       {/* Left Column */}
       <form
         onSubmit={onSubmitHandler}
-        className="w-full max-w-lg p-6 bg-white rounded-xl border border-gray-200 shadow-sm"
+        className="w-full min-w-0 p-6 bg-white rounded-xl border border-gray-200 shadow-sm"
       >
         <div className="flex items-center gap-2 mb-4">
           <Sparkles className="w-6 h-6 text-green-500" />
@@ -74,7 +75,7 @@ const GenerateImages = () => {
           onChange={(e) => setInput(e.target.value)}
           value={input}
           rows={3}
-          className="w-full p-3 mt-2 text-sm rounded-lg border border-gray-300 focus:border-green-500 focus:ring-1 focus:ring-green-500 placeholder-gray-400"
+          className="w-full p-3 mt-2 text-sm rounded-lg border border-gray-300 focus:border-green-500 focus:ring-1 focus:ring-green-500 placeholder-gray-400 resize-none"
           placeholder="Describe what you want to see in the image..."
           required
         />
@@ -110,7 +111,7 @@ const GenerateImages = () => {
             <div className="w-9 h-5 bg-slate-300 rounded-full peer-checked:bg-green-500 transition"></div>
             <span className="absolute left-1 top-1 w-3 h-3 bg-white rounded-full transition peer-checked:translate-x-4"></span>
           </label>
-          <p className="text-sm">Make this image Public</p>
+          <p className="text-sm text-gray-700">Make this image Public</p>
         </div>
 
         {/* Button */}
@@ -137,7 +138,7 @@ const GenerateImages = () => {
       </form>
 
       {/* Right Column */}
-      <div className="w-full max-w-lg p-6 bg-slate-900 rounded-xl border flex flex-col border-gray-200 min-h-96 max-h-[600px] overflow-y-auto text-slate-100">
+      <div className="w-full min-w-0 p-6 bg-slate-900 rounded-xl border flex flex-col border-slate-700 min-h-96 text-slate-100">
         <div className="flex items-center gap-2 mb-4">
           <ImageIcon className="w-5 h-5 text-green-500" />
           <h1 className="text-xl font-semibold text-white">Generated image</h1>
@@ -150,7 +151,7 @@ const GenerateImages = () => {
             ) : (
               <ImageIcon className="w-9 h-9 mb-2 text-gray-400" />
             )}
-            <p>Describe an image and click “Generate Image” to get started.</p>
+            <p className="text-center text-sm">Describe an image and click “Generate Image” to get started.</p>
           </div>
         ) : (
           <div className="flex flex-col items-center gap-3">
@@ -165,10 +166,8 @@ const GenerateImages = () => {
           </div>
         )}
       </div>
+      </div>
     </div>
-    
-
-    
   )
 }
 
